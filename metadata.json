@@ -1,0 +1,6 @@
+{
+  "name": "Karomi Group",
+  "description": "One Brand, Many Solutions — Official multi-brand e-commerce storefront for Karomi Tech, Fashion, Beauty, Care, and Home.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
