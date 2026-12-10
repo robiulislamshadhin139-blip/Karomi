@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
   ChevronRight,
   Heart,
   ShieldCheck,
@@ -9,6 +8,7 @@ import {
   Star,
   Truck,
   RotateCcw,
+  Package,
 } from 'lucide-react';
 import { BrandInfo, BrandId, PageId, Product } from '../data/catalog';
 
@@ -42,7 +42,6 @@ export const DivisionPage: React.FC<DivisionPageProps> = ({
   onToggleWishlist,
 }) => {
   const brand = brands.find((b) => b.id === divisionId) || brands[0];
-  const otherBrands = brands.filter((b) => b.id !== divisionId && b.visible !== false);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
@@ -220,32 +219,43 @@ export const DivisionPage: React.FC<DivisionPageProps> = ({
       {/* Division Product Grid */}
       <div className="mt-4 sm:mt-5">
         {filteredProducts.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-[#D0DFF4] p-8 text-center">
-            <p className="font-display font-bold text-base sm:text-lg text-[#0A2259]">
-              No products matched "{searchQuery}" in {brand.navLabel}
-            </p>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Try clearing your search or selecting All categories.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                onClearSearch();
-                setSelectedCategory('all');
-              }}
-              className="mt-4 px-5 py-2 rounded-lg bg-[#0052CC] text-white text-xs sm:text-sm font-semibold hover:bg-[#0044BB] transition-colors cursor-pointer"
-            >
-              Reset Filter
-            </button>
-          </div>
+          divisionProducts.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-[#D0DFF4] p-8 text-center">
+              <p className="font-display font-bold text-base sm:text-lg text-[#0A2259]">
+                No products in {brand.navLabel} yet
+              </p>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                Products assigned to {brand.navLabel} from the Admin Panel will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-[#D0DFF4] p-8 text-center">
+              <p className="font-display font-bold text-base sm:text-lg text-[#0A2259]">
+                No products matched{searchQuery.trim() ? ` "${searchQuery}"` : ''} in {brand.navLabel}
+              </p>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                Try clearing your search or selecting All categories.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearSearch();
+                  setSelectedCategory('all');
+                }}
+                className="mt-4 px-5 py-2 rounded-lg bg-[#0052CC] text-white text-xs sm:text-sm font-semibold hover:bg-[#0044BB] transition-colors cursor-pointer"
+              >
+                Reset Filter
+              </button>
+            </div>
+          )
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+          <div className="grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 lg:gap-3.5">
             {filteredProducts.map((product) => {
               const isWished = wishlistIds.includes(product.id);
               return (
                 <article
                   key={product.id}
-                  className="bg-white rounded-xl border border-[#DCE6F2] hover:border-[#B4C9E8] transition-colors p-2.5 sm:p-3 flex flex-col"
+                  className="bg-white rounded-xl border border-[#DCE6F2] hover:border-[#B4C9E8] transition-colors p-2 sm:p-2.5 flex flex-col"
                 >
                   <div className="relative w-full aspect-[4/3] bg-white rounded-lg overflow-hidden mb-2">
                     <button
@@ -266,7 +276,7 @@ export const DivisionPage: React.FC<DivisionPageProps> = ({
                     </button>
 
                     {product.discountPercent > 0 && (
-                      <span className="absolute top-0.5 right-0.5 z-10 px-1.5 py-0.5 rounded bg-[#0052CC] text-white text-[10px] font-bold tabular-nums">
+                      <span className="absolute top-0.5 right-0.5 z-10 px-1.5 py-0.5 rounded bg-[#0052CC] text-white text-[9px] sm:text-[10px] font-bold tabular-nums">
                         -{product.discountPercent}%
                       </span>
                     )}
@@ -276,13 +286,17 @@ export const DivisionPage: React.FC<DivisionPageProps> = ({
                       onClick={() => onQuickView(product)}
                       className="w-full h-full flex items-center justify-center p-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0052CC]"
                     >
-                      <img
-                        src={product.image}
-                        alt={product.name}
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        className="w-full h-full object-contain"
-                      />
+                      {product.image ? (
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <Package className="w-8 h-8 text-slate-300" />
+                      )}
                     </button>
                   </div>
 
@@ -290,26 +304,28 @@ export const DivisionPage: React.FC<DivisionPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onQuickView(product)}
-                      className="text-left font-semibold text-xs sm:text-sm text-[#0A2259] hover:text-[#0052CC] transition-colors truncate cursor-pointer"
+                      className="text-left font-semibold text-[11px] sm:text-[13px] text-[#0A2259] hover:text-[#0052CC] transition-colors truncate cursor-pointer"
                       title={product.name}
                     >
                       {product.name}
                     </button>
 
-                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                    <div className="mt-0.5 flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-500">
                       <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
                       <span className="font-medium text-slate-700 tabular-nums">
                         {product.rating.toFixed(1)}
                       </span>
-                      <span className="tabular-nums text-slate-400">({product.reviewsLabel})</span>
+                      <span className="hidden sm:inline tabular-nums text-slate-400">
+                        ({product.reviewsLabel})
+                      </span>
                     </div>
 
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5 min-w-0">
-                        <span className="font-bold text-sm sm:text-base text-[#F97316] tabular-nums">
+                    <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1">
+                      <div className="flex items-baseline gap-1 min-w-0">
+                        <span className="font-bold text-xs sm:text-sm text-[#F97316] tabular-nums">
                           ৳{product.price}
                         </span>
-                        <span className="text-[11px] text-slate-400 line-through tabular-nums">
+                        <span className="text-[9.5px] sm:text-[11px] text-slate-400 line-through tabular-nums">
                           ৳{product.originalPrice}
                         </span>
                       </div>
@@ -318,9 +334,9 @@ export const DivisionPage: React.FC<DivisionPageProps> = ({
                         type="button"
                         onClick={() => onAddToCart(product)}
                         aria-label={`Add ${product.name} to cart`}
-                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#F0F5FF] hover:bg-[#0052CC] text-[#0052CC] hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                        className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F0F5FF] hover:bg-[#0052CC] text-[#0052CC] hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                       >
-                        <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -330,50 +346,6 @@ export const DivisionPage: React.FC<DivisionPageProps> = ({
           </div>
         )}
       </div>
-
-      {/* Explore Other Separate Division Pages */}
-      <section aria-label="Explore Other Karomi Pages" className="mt-8 sm:mt-10">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-display font-extrabold text-[#0A2259] text-base sm:text-lg">
-            Explore Other Divisions
-          </h2>
-          <button
-            type="button"
-            onClick={() => onNavigatePage('home')}
-            className="text-xs font-bold text-[#0052CC] hover:text-[#FF6B00] inline-flex items-center gap-1 cursor-pointer"
-          >
-            <span>All on Home</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-          {otherBrands.map((other) => (
-            <button
-              key={other.id}
-              type="button"
-              onClick={() => onNavigatePage(other.id)}
-              className="group bg-white rounded-xl border border-[#D0DFF4] hover:border-[#89ADE6] p-2.5 sm:p-3 flex items-center gap-3 text-left shadow-xs hover:shadow-md transition-all cursor-pointer"
-            >
-              <div className="w-12 h-14 rounded-lg overflow-hidden border border-[#E2ECFA] shrink-0">
-                <img
-                  src={other.image}
-                  alt={other.navLabel}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover scale-[1.03]"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-display font-bold text-xs sm:text-sm text-[#0A2259] group-hover:text-[#0052CC] truncate">
-                  {other.navLabel}
-                </p>
-                <p className="text-[11px] text-slate-500 truncate">{other.categoryLabel}</p>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0052CC] shrink-0" />
-            </button>
-          ))}
-        </div>
-      </section>
     </div>
   );
 };

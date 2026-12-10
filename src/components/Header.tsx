@@ -14,7 +14,7 @@ import {
   X,
   Sparkles,
 } from 'lucide-react';
-import { BrandInfo, PageId, Product, SiteSettings } from '../data/catalog';
+import { BrandInfo, CustomerProfile, PageId, Product, SiteSettings } from '../data/catalog';
 import { KaromiLogo } from './KaromiLogo';
 
 export type InfoModalTopic =
@@ -45,6 +45,7 @@ interface HeaderProps {
   onOpenCart: () => void;
   onOpenWishlist: () => void;
   onOpenAccount: () => void;
+  currentUser?: CustomerProfile | null;
   onOpenInfoModal: (topic: InfoModalTopic) => void;
   onSelectProduct: (product: Product) => void;
   allProducts: Product[];
@@ -66,6 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCart,
   onOpenWishlist,
   onOpenAccount,
+  currentUser,
   onOpenInfoModal,
   onSelectProduct,
   allProducts,
@@ -372,26 +374,58 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right: Admin (left of Account), Account, Wishlist, Cart */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => handlePagePick(activePage === 'admin' ? 'home' : 'admin')}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
-                activePage === 'admin'
-                  ? 'bg-[#0A2259] text-white border-[#0A2259] shadow-xs'
-                  : 'text-[#0A2259] hover:text-[#0052CC] hover:bg-[#F2F7FF] border-[#DCE7F7]'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span className="text-xs font-bold whitespace-nowrap">Admin</span>
-            </button>
+            {currentUser &&
+              ['taslimaakter2904@gmail.com', 'robiulshadhin139@gmail.com'].includes(
+                currentUser.email.toLowerCase().trim()
+              ) && (
+                <button
+                  type="button"
+                  onClick={() => handlePagePick(activePage === 'admin' ? 'home' : 'admin')}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                    activePage === 'admin'
+                      ? 'bg-[#0A2259] text-white border-[#0A2259] shadow-xs'
+                      : 'text-[#0A2259] hover:text-[#0052CC] hover:bg-[#F2F7FF] border-[#DCE7F7]'
+                  }`}
+                >
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span className="text-xs font-bold whitespace-nowrap">Admin</span>
+                </button>
+              )}
 
             <button
               type="button"
               onClick={onOpenAccount}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[#0A2259] hover:text-[#0052CC] hover:bg-[#F2F7FF] border border-transparent hover:border-[#D0DFF4] transition-all cursor-pointer"
+              title={currentUser ? `${currentUser.displayName} (${currentUser.email})` : 'Sign in with Gmail'}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                currentUser
+                  ? 'bg-[#F0F6FF] text-[#0A2259] border-[#CFE0F5] hover:border-[#0052CC]'
+                  : 'text-[#0A2259] hover:text-[#0052CC] hover:bg-[#F2F7FF] border-transparent hover:border-[#D0DFF4]'
+              }`}
             >
-              <User className="w-4 h-4 shrink-0" />
-              <span className="text-xs font-semibold whitespace-nowrap">Account</span>
+              {currentUser ? (
+                <>
+                  {currentUser.photoURL ? (
+                    <img
+                      src={currentUser.photoURL}
+                      alt={currentUser.displayName}
+                      referrerPolicy="no-referrer"
+                      className="w-5 h-5 rounded-full object-cover border border-[#0052CC]/30 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-5 h-5 rounded-full bg-[#0052CC] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                      {(currentUser.displayName || currentUser.email || 'U').charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="text-xs font-bold whitespace-nowrap max-w-[90px] truncate">
+                    {currentUser.displayName?.split(' ')[0] || 'Account'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <User className="w-4 h-4 shrink-0" />
+                  <span className="text-xs font-semibold whitespace-nowrap">Account</span>
+                </>
+              )}
             </button>
 
             <button
@@ -562,7 +596,42 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Mobile Slide-Down Drawer Menu */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-[#DCE7F7] bg-white px-4 py-4 space-y-4 animate-fade-slide shadow-lg">
+          <div className="lg:hidden border-t border-[#DCE7F7] bg-white px-4 py-4 space-y-3 animate-fade-slide shadow-lg">
+            <button
+              type="button"
+              onClick={() => {
+                onToggleMobileMenu(false);
+                onOpenAccount();
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F4F8FF] hover:bg-[#EBF2FF] border border-[#CFE0F5] text-[#0A2259] text-xs font-bold flex items-center justify-between cursor-pointer"
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                {currentUser?.photoURL ? (
+                  <img
+                    src={currentUser.photoURL}
+                    alt={currentUser.displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-7 h-7 rounded-full object-cover border border-[#0052CC]/30 shrink-0"
+                  />
+                ) : (
+                  <span className="w-7 h-7 rounded-full bg-[#0052CC] text-white flex items-center justify-center shrink-0">
+                    <User className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                <span className="text-left min-w-0">
+                  <span className="block font-extrabold truncate">
+                    {currentUser ? currentUser.displayName : 'Sign in with Gmail'}
+                  </span>
+                  <span className="block text-[10px] font-medium text-slate-500 truncate">
+                    {currentUser ? currentUser.email : 'Login to create account & place orders'}
+                  </span>
+                </span>
+              </span>
+              <span className="text-[10px] font-bold text-[#0052CC] shrink-0">
+                {currentUser ? 'My Orders' : 'Login →'}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => handlePagePick('admin')}

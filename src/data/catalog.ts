@@ -1,6 +1,6 @@
 export type BrandId = 'tech' | 'fashion' | 'beauty' | 'care' | 'home-living';
 
-export type PageId = 'home' | BrandId | 'admin';
+export type PageId = 'home' | BrandId | 'promo-page' | 'admin';
 
 export interface BrandInfo {
   id: BrandId;
@@ -39,6 +39,14 @@ export interface Product {
   highlights: string[];
 }
 
+export interface ExtraHeroBanner {
+  id: string;
+  image: string;
+  mobileImage?: string;
+  targetBrand: BrandId | 'all';
+  alt?: string;
+}
+
 export interface HeroSlide {
   id: string;
   kicker: string;
@@ -50,6 +58,14 @@ export interface HeroSlide {
   scriptLine1: string;
   scriptLine2: string;
   image: string;
+  displayMode?: 'split' | 'full-banner';
+  mobileImage?: string;
+  bannerFit?: 'contain' | 'cover';
+  bannerWidth?: 'container' | 'full';
+  showLeftText?: boolean;
+  textTheme?: 'dark' | 'light';
+  showBannerCta?: boolean;
+  extraBanners?: ExtraHeroBanner[];
 }
 
 export interface PromoBannerConfig {
@@ -59,6 +75,9 @@ export interface PromoBannerConfig {
   ctaLabel: string;
   image: string;
   highlights: [string, string, string];
+  displayMode?: 'template' | 'custom-image';
+  showOnDesktop?: boolean;
+  targetBrand?: BrandId | 'all' | 'promo-page';
 }
 
 export interface SectionVisibility {
@@ -97,6 +116,20 @@ export interface SiteSettings {
   brandsSubtitle: string;
   mobileBrandsTitle: string;
   adminPin: string;
+  popupEnabled?: boolean;
+  popupTitle?: string;
+  popupSubtitle?: string;
+  popupDiscountBadge?: string;
+  popupImage?: string;
+  popupHeadline?: string;
+  popupCtaLabel?: string;
+  popupFooterText?: string;
+  popupBgColor?: string;
+  popupCardColor?: string;
+  popupImageFit?: 'contain' | 'cover';
+  popupDelaySeconds?: number;
+  popupVersion?: number;
+  popupFrequency?: 'every-visit' | 'once';
 }
 
 export interface CartItem {
@@ -105,8 +138,22 @@ export interface CartItem {
   quantity: number;
 }
 
+export interface CustomerProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  phone?: string;
+  address?: string;
+  area?: 'dhaka' | 'outside';
+  createdAtMs?: number;
+  lastLoginAtMs?: number;
+}
+
 export interface OrderRecord {
   id: string;
+  userId?: string;
+  customerEmail?: string;
   createdAt: string;
   customerName: string;
   phone: string;
@@ -218,463 +265,43 @@ export const HERO_SLIDES: HeroSlide[] = [
     scriptLine1: 'More Than a Brand...',
     scriptLine2: 'A Better Tomorrow',
     image: '/assets/karomi/hero-showcase.png',
-  },
-  {
-    id: 'slide-tech',
-    kicker: 'Karomi Tech',
-    headlineLine1: 'Power Up Your',
-    headlineLine2: 'Everyday Gear',
-    subtitle: 'Fast Chargers, Cases & Crystal Glass',
-    ctaLabel: 'Shop Karomi Tech',
-    targetBrand: 'tech',
-    scriptLine1: 'Engineered for Speed...',
-    scriptLine2: 'Built to Protect',
-    image: '/assets/karomi/brand-tech.webp',
-  },
-  {
-    id: 'slide-beauty',
-    kicker: 'Karomi Beauty & Fashion',
-    headlineLine1: 'Signature Style,',
-    headlineLine2: 'Effortless Glow',
-    subtitle: 'Curated Apparel, Scents & Skincare',
-    ctaLabel: 'Shop Fashion & Beauty',
-    targetBrand: 'beauty',
-    scriptLine1: 'Crafted with Care...',
-    scriptLine2: 'Made for Confidence',
-    image: '/assets/karomi/brand-beauty.webp',
-  },
-  {
-    id: 'slide-home',
-    kicker: 'Karomi Home & Care',
-    headlineLine1: 'Elevated Living,',
-    headlineLine2: 'Every Single Day',
-    subtitle: 'Cookware, Botanical Care & More',
-    ctaLabel: 'Shop Home & Care',
-    targetBrand: 'home-living',
-    scriptLine1: 'Comfort at Home...',
-    scriptLine2: 'Trusted Since 2025',
-    image: '/assets/karomi/brand-home.webp',
+    displayMode: 'full-banner',
+    bannerFit: 'contain',
+    bannerWidth: 'full',
+    showLeftText: true,
+    textTheme: 'dark',
   },
 ];
 
-export const PRODUCTS: Product[] = [
-  // Exact 6 Featured Products matching mockup
-  {
-    id: 'tempered-glass',
-    name: 'Tempered Glass',
-    brand: 'tech',
-    brandLabel: 'Karomi Tech',
-    category: 'Screen Protection',
-    price: 199,
-    originalPrice: 280,
-    discountPercent: 30,
-    rating: 4.8,
-    reviewsLabel: '12k',
-    image: '/assets/karomi/prod-tempered-glass.png',
-    featured: true,
-    inStock: true,
-    variants: ['iPhone 15 / 16 Pro', 'iPhone 14 Pro Max', 'Samsung S24 Ultra', 'Universal 6.7"'],
-    description: '9H hardness edge-to-edge oleophobic tempered glass with bubble-free alignment tray and ultra-clear HD transparency.',
-    highlights: ['9H scratch & impact defense', 'Anti-fingerprint coating', 'Case-friendly curved edges'],
-  },
-  {
-    id: 'back-cover-case',
-    name: 'Back Cover & Case',
-    brand: 'tech',
-    brandLabel: 'Karomi Tech',
-    category: 'Protective Cases',
-    price: 299,
-    originalPrice: 399,
-    discountPercent: 25,
-    rating: 4.7,
-    reviewsLabel: '8k',
-    image: '/assets/karomi/prod-back-cover.png',
-    featured: true,
-    inStock: true,
-    variants: ['Crimson Pink', 'Cobalt Blue', 'Forest Green', 'Midnight Slate'],
-    description: 'Soft-touch liquid silicone back cover with microfiber inner lining and raised camera lip protection.',
-    highlights: ['Shock-absorbing corners', 'Microfiber scratch-free interior', 'Wireless charging compatible'],
-  },
-  {
-    id: 'camera-lens-protector',
-    name: 'Camera Lens Protector',
-    brand: 'tech',
-    brandLabel: 'Karomi Tech',
-    category: 'Lens Defense',
-    price: 149,
-    originalPrice: 199,
-    discountPercent: 20,
-    rating: 4.6,
-    reviewsLabel: '6k',
-    image: '/assets/karomi/prod-camera-lens.png',
-    featured: true,
-    inStock: true,
-    variants: ['Titanium Black', 'Clear Sapphire', 'Deep Blue'],
-    description: 'Optical-grade sapphire glass camera ring shield engineered for zero night-flash glare and dust resistance.',
-    highlights: ['99.9% optical light clarity', 'Anti-glare night photo ring', 'Precision 1:1 adhesive fit'],
-  },
-  {
-    id: 'fast-charger-33w',
-    name: 'Fast Charger 33W',
-    brand: 'tech',
-    brandLabel: 'Karomi Tech',
-    category: 'Charging Adapters',
-    price: 599,
-    originalPrice: 799,
-    discountPercent: 25,
-    rating: 4.8,
-    reviewsLabel: '10k',
-    image: '/assets/karomi/prod-fast-charger.png',
-    featured: true,
-    inStock: true,
-    variants: ['33W Dual Port (USB-C + A)', '33W UK 3-Pin'],
-    description: 'Compact GaN 33W PD + QC 3.0 fast charger with multi-layer thermal and surge protection.',
-    highlights: ['0% to 55% in 30 mins', 'Smart thermal regulation', 'Surge & short-circuit guard'],
-  },
-  {
-    id: 'type-c-data-cable',
-    name: 'Type-C Data Cable',
-    brand: 'tech',
-    brandLabel: 'Karomi Tech',
-    category: 'Cables & Sync',
-    price: 149,
-    originalPrice: 199,
-    discountPercent: 20,
-    rating: 4.7,
-    reviewsLabel: '7k',
-    image: '/assets/karomi/prod-type-c-cable.png',
-    featured: true,
-    inStock: true,
-    variants: ['1.2m Braided Black', '2.0m Braided Black', 'USB-A to Type-C'],
-    description: 'Reinforced 60W high-speed USB-C charging and 480Mbps data sync cable tested for 15,000+ bends.',
-    highlights: ['60W Power Delivery ready', 'Tangle-free reinforced jacket', 'Aluminum alloy connectors'],
-  },
-  {
-    id: 'mobile-phone-holder',
-    name: 'Mobile Phone Holder',
-    brand: 'tech',
-    brandLabel: 'Karomi Tech',
-    category: 'Desk Stands',
-    price: 249,
-    originalPrice: 349,
-    discountPercent: 15,
-    rating: 4.6,
-    reviewsLabel: '5k',
-    image: '/assets/karomi/prod-phone-holder.png',
-    featured: true,
-    inStock: true,
-    variants: ['Matte Carbon Black', 'Space Silver'],
-    description: 'Weighted foldable aluminum desk stand with 270-degree dual-hinge tilt and anti-slip silicone cradle.',
-    highlights: ['Foldable pocket-ready hinge', 'Weighted non-slip base', 'Clear charging cable pass-through'],
-  },
-  // Additional products across Karomi Fashion, Beauty, Care, Home & Tech
-  {
-    id: 'karomi-classic-polo',
-    name: 'Essential Pique Polo',
-    brand: 'fashion',
-    brandLabel: 'Karomi Fashion',
-    category: "Men's Apparel",
-    price: 790,
-    originalPrice: 1050,
-    discountPercent: 25,
-    rating: 4.8,
-    reviewsLabel: '2.4k',
-    image: '/assets/karomi/brand-fashion.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Royal Blue · M', 'Royal Blue · L', 'Royal Blue · XL'],
-    description: '100% combed cotton pique polo tailored for breathability and structured collar retention.',
-    highlights: ['220 GSM breathable cotton', 'Pre-shrunk colorfast dye', 'Signature Karomi chest embroidery'],
-  },
-  {
-    id: 'karomi-summer-tunic',
-    name: 'Pleated Everyday Tunic',
-    brand: 'fashion',
-    brandLabel: 'Karomi Fashion',
-    category: "Women's Apparel",
-    price: 1150,
-    originalPrice: 1490,
-    discountPercent: 23,
-    rating: 4.9,
-    reviewsLabel: '1.9k',
-    image: '/assets/karomi/brand-fashion.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Coral Rose · S', 'Coral Rose · M', 'Coral Rose · L'],
-    description: 'Lightweight soft-drape everyday tunic with flattering pleated waist and breathable sleeves.',
-    highlights: ['Soft airy woven viscose', 'Fade-resistant pastel finish', 'All-day comfort fit'],
-  },
-  {
-    id: 'karomi-eau-de-parfum',
-    name: 'Karomi Signature Parfum',
-    brand: 'beauty',
-    brandLabel: 'Karomi Beauty',
-    category: 'Fragrance',
-    price: 1290,
-    originalPrice: 1650,
-    discountPercent: 22,
-    rating: 4.9,
-    reviewsLabel: '3.1k',
-    image: '/assets/karomi/hero-showcase.png',
-    featured: false,
-    inStock: true,
-    variants: ['50ml Eau de Parfum', '100ml Eau de Parfum'],
-    description: 'Warm amber, bergamot blossom, and sandalwood long-lasting eau de parfum crafted for day-to-night wear.',
-    highlights: ['10+ hour skin longevity', 'French-inspired botanical notes', 'Crystal glass atomizer'],
-  },
-  {
-    id: 'karomi-velvet-lip-set',
-    name: 'Velvet Matte Lip & Mist Duo',
-    brand: 'beauty',
-    brandLabel: 'Karomi Beauty',
-    category: 'Cosmetics',
-    price: 680,
-    originalPrice: 890,
-    discountPercent: 24,
-    rating: 4.7,
-    reviewsLabel: '2.8k',
-    image: '/assets/karomi/brand-beauty.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Crimson Berry', 'Rosewood Nude'],
-    description: 'Vitamin-E enriched velvet matte lipstick paired with hydrating rosewater primer serum.',
-    highlights: ['Non-drying matte pigment', 'Cruelty-free & paraben-free', '8-hour smudge resistance'],
-  },
-  {
-    id: 'karomi-botanical-lotion',
-    name: 'Hydro-Botanical Body Lotion',
-    brand: 'care',
-    brandLabel: 'Karomi Care',
-    category: 'Skin & Body Care',
-    price: 420,
-    originalPrice: 540,
-    discountPercent: 22,
-    rating: 4.8,
-    reviewsLabel: '4.2k',
-    image: '/assets/karomi/brand-care.webp',
-    featured: false,
-    inStock: true,
-    variants: ['400ml Pump Bottle', '200ml Travel Pack'],
-    description: 'Fast-absorbing aloe vera, shea butter, and ceramide daily moisturizer for smooth 24-hour hydration.',
-    highlights: ['Dermatologist tested', 'Zero greasy residue', 'pH balanced botanical formula'],
-  },
-  {
-    id: 'karomi-herbal-cleanser',
-    name: 'Green Tea Purifying Kit',
-    brand: 'care',
-    brandLabel: 'Karomi Care',
-    category: 'Personal Hygiene',
-    price: 550,
-    originalPrice: 699,
-    discountPercent: 21,
-    rating: 4.7,
-    reviewsLabel: '1.6k',
-    image: '/assets/karomi/brand-care.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Complete Duo Pack'],
-    description: 'Gentle antioxidant green tea cleanser and refreshing soothing gel for daily skin balance.',
-    highlights: ['Natural green tea extract', 'Sulfate-free mild foam', 'Suitable for sensitive skin'],
-  },
-  {
-    id: 'karomi-steel-cookware',
-    name: 'Tri-Ply Stainless Casserole Set',
-    brand: 'home-living',
-    brandLabel: 'Karomi Home',
-    category: 'Cookware',
-    price: 2490,
-    originalPrice: 3200,
-    discountPercent: 22,
-    rating: 4.9,
-    reviewsLabel: '1.4k',
-    image: '/assets/karomi/brand-home.webp',
-    featured: false,
-    inStock: true,
-    variants: ['2-Piece Induction Set', '4-Piece Family Set'],
-    description: 'Heavy-gauge food-grade 304 stainless steel casserole and saucepan with tempered glass steam-vent lids.',
-    highlights: ['Induction & gas compatible', 'Even heat-core base', 'Riveted cool-touch handles'],
-  },
-  {
-    id: 'karomi-smart-earbuds',
-    name: 'Karomi AirPods Pro ANC',
-    brand: 'tech',
-    brandLabel: 'Karomi Tech',
-    category: 'Audio',
-    price: 1490,
-    originalPrice: 1990,
-    discountPercent: 25,
-    rating: 4.8,
-    reviewsLabel: '5.3k',
-    image: '/assets/karomi/prod-earbuds.png',
-    featured: false,
-    inStock: true,
-    variants: ['Arctic White', 'Graphite Black'],
-    description: 'True wireless earbuds featuring crisp spatial audio, 30-hour charging case, and touch call controls.',
-    highlights: ['Bluetooth 5.3 low-latency', '30hr total battery life', 'IPX4 sweat & splash proof'],
-  },
-  {
-    id: 'karomi-linen-shirt',
-    name: 'Breeze Cotton Linen Shirt',
-    brand: 'fashion',
-    brandLabel: 'Karomi Fashion',
-    category: "Men's Apparel",
-    price: 1250,
-    originalPrice: 1590,
-    discountPercent: 21,
-    rating: 4.8,
-    reviewsLabel: '1.5k',
-    image: '/assets/karomi/brand-fashion.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Sky White · M', 'Sky White · L', 'Navy · XL'],
-    description: 'Relaxed-fit cotton-linen button-down designed for humid days with crisp collar structure.',
-    highlights: ['Breathable linen-cotton weave', 'Soft enzyme wash', 'Regular tailored fit'],
-  },
-  {
-    id: 'karomi-denim-jacket',
-    name: 'Urban Casual Chino & Belt Set',
-    brand: 'fashion',
-    brandLabel: 'Karomi Fashion',
-    category: "Men's & Women's",
-    price: 1450,
-    originalPrice: 1890,
-    discountPercent: 23,
-    rating: 4.7,
-    reviewsLabel: '1.1k',
-    image: '/assets/karomi/brand-fashion.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Sand Khaki · 32', 'Charcoal · 34', 'Olive · 36'],
-    description: 'Stretch twill casual chinos paired with a minimalist matte-buckle everyday belt.',
-    highlights: ['2% comfort elastane stretch', 'Reinforced pocket seams', 'Wrinkle-resistant finish'],
-  },
-  {
-    id: 'karomi-hydra-serum',
-    name: 'Vitamin C Glow Facial Serum',
-    brand: 'beauty',
-    brandLabel: 'Karomi Beauty',
-    category: 'Skincare',
-    price: 850,
-    originalPrice: 1120,
-    discountPercent: 24,
-    rating: 4.9,
-    reviewsLabel: '3.4k',
-    image: '/assets/karomi/brand-beauty.webp',
-    featured: false,
-    inStock: true,
-    variants: ['30ml Dropper Bottle', '50ml Value Size'],
-    description: 'Concentrated 15% Vitamin C + hyaluronic acid serum that brightens dull skin and locks in moisture.',
-    highlights: ['Stabilized Vitamin C complex', 'Lightweight non-sticky absorption', 'Suitable for daily AM/PM routine'],
-  },
-  {
-    id: 'karomi-silk-compact',
-    name: 'Silk Touch Compact & Blush',
-    brand: 'beauty',
-    brandLabel: 'Karomi Beauty',
-    category: 'Cosmetics',
-    price: 590,
-    originalPrice: 780,
-    discountPercent: 24,
-    rating: 4.7,
-    reviewsLabel: '2.1k',
-    image: '/assets/karomi/brand-beauty.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Warm Ivory', 'Natural Honey', 'Rose Peach'],
-    description: 'Oil-controlling micro-milled setting compact with SPF 15 and natural satin finish.',
-    highlights: ['Zero flashback formula', '12-hour shine control', 'Includes plush puff & mirror'],
-  },
-  {
-    id: 'karomi-oat-soap-duo',
-    name: 'Milk & Honey Nourishing Soap Set',
-    brand: 'care',
-    brandLabel: 'Karomi Care',
-    category: 'Bath & Body',
-    price: 340,
-    originalPrice: 450,
-    discountPercent: 24,
-    rating: 4.8,
-    reviewsLabel: '2.9k',
-    image: '/assets/karomi/brand-care.webp',
-    featured: false,
-    inStock: true,
-    variants: ['Pack of 3 Bars', 'Pack of 6 Family Bars'],
-    description: 'Creamy triple-milled moisturizing cleansing bars enriched with natural honey and oat lipids.',
-    highlights: ['Paraben & harsh alkali free', 'Rich creamy lather', 'Gentle for the whole family'],
-  },
-  {
-    id: 'karomi-tea-tree-wash',
-    name: 'Aloe & Tea Tree Hand Wash',
-    brand: 'care',
-    brandLabel: 'Karomi Care',
-    category: 'Personal Hygiene',
-    price: 290,
-    originalPrice: 380,
-    discountPercent: 24,
-    rating: 4.7,
-    reviewsLabel: '1.8k',
-    image: '/assets/karomi/brand-care.webp',
-    featured: false,
-    inStock: true,
-    variants: ['500ml Pump + Refill'],
-    description: 'Antibacterial botanical hand cleanser that removes germs while keeping hands soft and hydrated.',
-    highlights: ['99.9% germ protection', 'Aloe vera skin conditioner', 'Fresh herbal aroma'],
-  },
-  {
-    id: 'karomi-ceramic-mug-set',
-    name: 'Matte Ceramic Coffee Mug Set',
-    brand: 'home-living',
-    brandLabel: 'Karomi Home',
-    category: 'Drinkware',
-    price: 890,
-    originalPrice: 1150,
-    discountPercent: 23,
-    rating: 4.8,
-    reviewsLabel: '2.0k',
-    image: '/assets/karomi/brand-home.webp',
-    featured: false,
-    inStock: true,
-    variants: ['4-Piece Navy & White', '2-Piece Gift Box'],
-    description: 'Thick-walled stoneware mugs with ergonomic handles and stain-resistant glazed interior.',
-    highlights: ['Microwave & dishwasher safe', '350ml generous capacity', 'Chip-resistant stoneware'],
-  },
-  {
-    id: 'karomi-thermo-flask',
-    name: 'Insulated Steel Thermo Flask',
-    brand: 'home-living',
-    brandLabel: 'Karomi Home',
-    category: 'Kitchen & Dining',
-    price: 750,
-    originalPrice: 990,
-    discountPercent: 24,
-    rating: 4.9,
-    reviewsLabel: '2.7k',
-    image: '/assets/karomi/brand-home.webp',
-    featured: false,
-    inStock: true,
-    variants: ['750ml Midnight Blue', '1L Matte Silver'],
-    description: 'Double-wall vacuum-insulated 304 stainless flask keeping drinks hot for 12h or chilled for 24h.',
-    highlights: ['Leak-proof silicone seal', 'Sweat-free exterior coat', 'Food-grade 18/8 steel'],
-  },
-  {
-    id: 'karomi-storage-jars',
-    name: 'Airtight Pantry Canister Trio',
-    brand: 'home-living',
-    brandLabel: 'Karomi Home',
-    category: 'Home Organization',
-    price: 1190,
-    originalPrice: 1550,
-    discountPercent: 23,
-    rating: 4.8,
-    reviewsLabel: '1.3k',
-    image: '/assets/karomi/brand-home.webp',
-    featured: false,
-    inStock: true,
-    variants: ['3-Jar Set (500ml / 1L / 1.5L)'],
-    description: 'Crystal-clear BPA-free modular kitchen jars with silicone-locked lids for crisp food storage.',
-    highlights: ['Stackable modular lids', 'Moisture-lock seal', 'Shatterproof food-safe body'],
-  },
+export const LEGACY_DEFAULT_PRODUCT_IDS: readonly string[] = [
+  'tempered-glass',
+  'back-cover-case',
+  'camera-lens-protector',
+  'fast-charger-33w',
+  'type-c-data-cable',
+  'mobile-phone-holder',
+  'karomi-classic-polo',
+  'karomi-summer-tunic',
+  'karomi-eau-de-parfum',
+  'karomi-velvet-lip-set',
+  'karomi-botanical-lotion',
+  'karomi-herbal-cleanser',
+  'karomi-steel-cookware',
+  'karomi-smart-earbuds',
+  'karomi-linen-shirt',
+  'karomi-denim-jacket',
+  'karomi-hydra-serum',
+  'karomi-silk-compact',
+  'karomi-oat-soap-duo',
+  'karomi-tea-tree-wash',
+  'karomi-ceramic-mug-set',
+  'karomi-thermo-flask',
+  'karomi-storage-jars',
 ];
+
+export const LEGACY_DEFAULT_PROMO_CODES: readonly string[] = ['KAROMI10', 'WELCOME15'];
+
+export const PRODUCTS: Product[] = [];
 
 export const FREE_SHIPPING_THRESHOLD = 1000;
 
@@ -685,6 +312,7 @@ export const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
   ctaLabel: 'Shop Now',
   image: '/assets/karomi/promo-cart-gifts.png',
   highlights: ['Premium Quality', 'Trusted Brand', 'Fast Delivery'],
+  targetBrand: 'promo-page',
 };
 
 export const DEFAULT_SECTION_VISIBILITY: SectionVisibility = {
@@ -695,10 +323,7 @@ export const DEFAULT_SECTION_VISIBILITY: SectionVisibility = {
   trustAndCommunity: true,
 };
 
-export const DEFAULT_PROMO_CODES: PromoCodeRule[] = [
-  { code: 'KAROMI10', discountPercent: 10, active: true },
-  { code: 'WELCOME15', discountPercent: 15, active: false },
-];
+export const DEFAULT_PROMO_CODES: PromoCodeRule[] = [];
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   storeName: 'Karomi Group',
@@ -722,4 +347,18 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   brandsSubtitle: 'Explore Our Specialized Brands',
   mobileBrandsTitle: 'Our Business Divisions',
   adminPin: '',
+  popupEnabled: false,
+  popupTitle: '',
+  popupSubtitle: '',
+  popupDiscountBadge: '',
+  popupImage: '',
+  popupHeadline: '',
+  popupCtaLabel: 'SUBSCRIBE',
+  popupFooterText: '',
+  popupBgColor: '#3B1230',
+  popupCardColor: '#70201A',
+  popupImageFit: 'contain',
+  popupDelaySeconds: 2,
+  popupVersion: 1,
+  popupFrequency: 'every-visit',
 };

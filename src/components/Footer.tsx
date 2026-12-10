@@ -9,6 +9,7 @@ interface FooterProps {
   siteSettings: SiteSettings;
   onNavigatePage: (page: PageId) => void;
   onOpenInfoModal: (topic: InfoModalTopic) => void;
+  onOpenAccount?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -16,6 +17,7 @@ export const Footer: React.FC<FooterProps> = ({
   siteSettings,
   onNavigatePage,
   onOpenInfoModal,
+  onOpenAccount,
 }) => {
   const visibleBrands = brands.filter((b) => b.visible !== false);
 
@@ -193,6 +195,17 @@ export const Footer: React.FC<FooterProps> = ({
                 All Products
               </button>
             </li>
+            {onOpenAccount && (
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenAccount}
+                  className="hover:text-orange-400 transition-colors cursor-pointer"
+                >
+                  My Account / Login
+                </button>
+              </li>
+            )}
             <li>
               <button
                 type="button"

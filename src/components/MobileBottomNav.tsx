@@ -1,17 +1,20 @@
 import React from 'react';
 import { Home, LayoutGrid, Heart, User, MoreHorizontal } from 'lucide-react';
+import { CustomerProfile } from '../data/catalog';
 
 export type MobileTab = 'home' | 'categories' | 'wishlist' | 'account' | 'more';
 
 interface MobileBottomNavProps {
   activeTab: MobileTab;
   wishlistCount: number;
+  currentUser?: CustomerProfile | null;
   onSelectTab: (tab: MobileTab) => void;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   activeTab,
   wishlistCount,
+  currentUser,
   onSelectTab,
 }) => {
   const items: Array<{
@@ -23,7 +26,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     { id: 'home', label: 'Home', icon: Home },
     { id: 'categories', label: 'Categories', icon: LayoutGrid },
     { id: 'wishlist', label: 'Wishlist', icon: Heart, badge: wishlistCount },
-    { id: 'account', label: 'Account', icon: User },
+    {
+      id: 'account',
+      label: currentUser ? currentUser.displayName?.split(' ')[0] || 'Account' : 'Account',
+      icon: User,
+    },
     { id: 'more', label: 'More', icon: MoreHorizontal },
   ];
 
@@ -46,14 +53,26 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               }`}
             >
               <div className="relative">
-                <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
+                {item.id === 'account' && currentUser?.photoURL ? (
+                  <img
+                    src={currentUser.photoURL}
+                    alt={currentUser.displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-5 h-5 rounded-full object-cover border border-[#0052CC]/40"
+                  />
+                ) : (
+                  <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
+                )}
+                {item.id === 'account' && currentUser && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white" />
+                )}
                 {item.badge !== undefined && item.badge > 0 && (
                   <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#FF6B00] text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span className="leading-none">{item.label}</span>
+              <span className="leading-none max-w-[64px] truncate">{item.label}</span>
               {isActive && (
                 <span
                   className="absolute bottom-0.5 w-8 h-0.5 rounded-full bg-[#0052CC]"

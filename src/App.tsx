@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   BRANDS as DEFAULT_BRANDS,
   PRODUCTS as DEFAULT_PRODUCTS,
@@ -8,8 +9,11 @@ import {
   DEFAULT_SECTION_VISIBILITY,
   DEFAULT_PROMO_CODES,
   DEFAULT_SITE_SETTINGS,
+  LEGACY_DEFAULT_PRODUCT_IDS,
+  LEGACY_DEFAULT_PROMO_CODES,
   BrandId,
   BrandInfo,
+  CustomerProfile,
   HeroSlide,
   PageId,
   Product,
@@ -20,12 +24,38 @@ import {
   SectionVisibility,
   SiteSettings,
 } from './data/catalog';
+import {
+  auth,
+  signInWithGoogle,
+  logoutFirebaseUser,
+  testFirestoreConnection,
+} from './lib/firebase';
+import {
+  FirebaseSyncState,
+  StorefrontConfigDoc,
+  subscribeStorefrontConfig,
+  subscribeProducts,
+  subscribeOrders,
+  subscribeUserOrders,
+  subscribeSubscribers,
+  saveStorefrontConfig,
+  seedFullCatalogToFirebase,
+  resetCatalogInFirebase,
+  syncProductDiffToFirebase,
+  createOrderInFirebase,
+  syncOrderDiffToFirebase,
+  saveSubscriberToFirebase,
+  syncCustomerLoginToFirebase,
+  saveCustomerProfileDetails,
+} from './lib/firestoreSync';
+import { deleteCloudinaryImagesByUrls } from './utils/cloudinary';
 import { Header, InfoModalTopic } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { BrandsStrip } from './components/BrandsStrip';
 import { ProductGrid } from './components/ProductGrid';
 import { TrustAndCommunity } from './components/TrustAndCommunity';
 import { DivisionPage } from './components/DivisionPage';
+import { PromoPage } from './components/PromoPage';
 import { AdminPanel } from './components/AdminPanel';
 import { Footer } from './components/Footer';
 import { MobileBottomNav, MobileTab } from './components/MobileBottomNav';
@@ -36,7 +66,9 @@ import {
   WishlistDrawer,
   AccountModal,
   InfoModal,
+  NewsletterPopup,
 } from './components/DrawersAndModals';
+import { AdminLoginModal } from './components/AdminLoginModal';
 
 const STORAGE_KEYS = {
   cart: 'karomi_cart_v1',
@@ -71,7 +103,12 @@ function writeStorage<T>(key: string, value: T): void {
 
 function getPageFromHash(brandsList: BrandInfo[]): PageId {
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase().trim();
-  if (hash === 'admin') return 'admin';
+  if (hash === 'admin') {
+    const user = auth.currentUser;
+    const allowed = user && ['taslimaakter2904@gmail.com', 'robiulshadhin139@gmail.com'].includes((user.email || '').toLowerCase().trim());
+    return allowed ? 'admin' : 'home';
+  }
+  if (hash === 'promo' || hash === 'offers' || hash === 'promo-page') return 'promo-page';
   const matched = brandsList.find((b) => b.slug === hash || b.id === hash);
   return matched ? matched.id : 'home';
 }
@@ -79,15 +116,101 @@ function getPageFromHash(brandsList: BrandInfo[]): PageId {
 function getHashForPage(page: PageId, brandsList: BrandInfo[]): string {
   if (page === 'home') return '#/';
   if (page === 'admin') return '#/admin';
+  if (page === 'promo-page') return '#/promo';
   const brand = brandsList.find((b) => b.id === page);
   return brand ? `#/${brand.slug}` : '#/';
 }
 
+function collectConfigImageUrls(cfg: StorefrontConfigDoc): string[] {
+  return [
+    ...cfg.brands.map((b) => b.image),
+    cfg.heroConfig.image,
+    cfg.heroConfig.mobileImage || '',
+    ...(cfg.heroConfig.extraBanners || []).map((s) => s.image),
+    cfg.promoBanner.image,
+    cfg.siteSettings.logoUrl,
+    cfg.siteSettings.communityImage || '',
+    cfg.siteSettings.popupImage || '',
+  ].filter(Boolean);
+}
+
+const LEGACY_PRODUCT_ID_SET = new Set<string>(LEGACY_DEFAULT_PRODUCT_IDS);
+const LEGACY_PROMO_CODE_SET = new Set<string>(LEGACY_DEFAULT_PROMO_CODES);
+
+function scrubLegacySiteSettings(raw: Partial<SiteSettings>): {
+  cleaned: Partial<SiteSettings>;
+  changed: boolean;
+} {
+  let changed = false;
+  const cleaned: Partial<SiteSettings> = { ...raw };
+
+  const hadSampleImage =
+    typeof cleaned.popupImage === 'string' &&
+    cleaned.popupImage.includes('images.unsplash.com/photo-1521572267360');
+  if (hadSampleImage) {
+    cleaned.popupImage = '';
+    changed = true;
+  }
+  if (cleaned.popupHeadline === 'WANT A FREE TEE?') {
+    cleaned.popupHeadline = '';
+    changed = true;
+  }
+  if (cleaned.popupDiscountBadge === 'WELCOME VOUCHER') {
+    cleaned.popupDiscountBadge = '';
+    changed = true;
+  }
+  if (cleaned.popupSubtitle === 'Join 5000+ People Who Got A Free TEE Absolutely FREE!') {
+    cleaned.popupSubtitle = '';
+    changed = true;
+  }
+  if (cleaned.popupTitle === 'Get ৳100 OFF Your First Order!') {
+    cleaned.popupTitle = '';
+    changed = true;
+  }
+  if (cleaned.popupFooterText === 'TERMS AND CONDITIONS APPLY, WE WONT SPAN YOUR EMAIL ID') {
+    cleaned.popupFooterText = '';
+    changed = true;
+  }
+  if (hadSampleImage && cleaned.popupEnabled === true) {
+    cleaned.popupEnabled = false;
+    changed = true;
+  }
+
+  return { cleaned, changed };
+}
+
+function readFlag(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setFlag(key: string): void {
+  try {
+    window.localStorage.setItem(key, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+const PURGE_LOCAL_KEY = 'karomi_default_purge_local_v1';
+const PURGE_FB_PRODUCTS_KEY = 'karomi_default_purge_fb_products_v1';
+const PURGE_FB_CONFIG_KEY = 'karomi_default_purge_fb_config_v1';
+
 export default function App() {
+  // Clean any previously cached sample/default data from localStorage once while preserving custom items
+  const localPurgeNeeded = useMemo(() => !readFlag(PURGE_LOCAL_KEY), []);
+
   // CMS-controlled Storefront Data
-  const [products, setProducts] = useState<Product[]>(() =>
-    readStorage(STORAGE_KEYS.products, DEFAULT_PRODUCTS)
-  );
+  const [products, setProducts] = useState<Product[]>(() => {
+    const cached = readStorage(STORAGE_KEYS.products, DEFAULT_PRODUCTS);
+    if (!readFlag(PURGE_LOCAL_KEY)) {
+      return cached.filter((p) => !LEGACY_PRODUCT_ID_SET.has(p.id));
+    }
+    return cached;
+  });
   const [brands, setBrands] = useState<BrandInfo[]>(() =>
     readStorage(STORAGE_KEYS.brands, DEFAULT_BRANDS)
   );
@@ -103,16 +226,30 @@ export default function App() {
     ...DEFAULT_SECTION_VISIBILITY,
     ...readStorage<Partial<SectionVisibility>>(STORAGE_KEYS.visibility, {}),
   }));
-  const [promoCodes, setPromoCodes] = useState<PromoCodeRule[]>(() =>
-    readStorage(STORAGE_KEYS.promoCodes, DEFAULT_PROMO_CODES)
-  );
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => ({
-    ...DEFAULT_SITE_SETTINGS,
-    ...readStorage<Partial<SiteSettings>>(STORAGE_KEYS.siteSettings, {}),
-  }));
+  const [promoCodes, setPromoCodes] = useState<PromoCodeRule[]>(() => {
+    const cached = readStorage(STORAGE_KEYS.promoCodes, DEFAULT_PROMO_CODES);
+    if (!readFlag(PURGE_LOCAL_KEY)) {
+      return cached.filter((r) => !LEGACY_PROMO_CODE_SET.has(r.code.toUpperCase()));
+    }
+    return cached;
+  });
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
+    const cached = readStorage<Partial<SiteSettings>>(STORAGE_KEYS.siteSettings, {});
+    const scrubbed = !readFlag(PURGE_LOCAL_KEY) ? scrubLegacySiteSettings(cached).cleaned : cached;
+    return {
+      ...DEFAULT_SITE_SETTINGS,
+      ...scrubbed,
+    };
+  });
   const [subscribers, setSubscribers] = useState<string[]>(() =>
     readStorage(STORAGE_KEYS.subscribers, [])
   );
+
+  useEffect(() => {
+    if (localPurgeNeeded) {
+      setFlag(PURGE_LOCAL_KEY);
+    }
+  }, [localPurgeNeeded]);
 
   // Page & Shopping State
   const [activePage, setActivePage] = useState<PageId>(() =>
@@ -139,7 +276,254 @@ export default function App() {
   const [infoTopic, setInfoTopic] = useState<InfoModalTopic | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>('home');
+  const [popupPreviewNonce, setPopupPreviewNonce] = useState(0);
+  const [previewPopupSettings, setPreviewPopupSettings] = useState<SiteSettings | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<CustomerProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [adminLoginOpen, setAdminLoginOpen] = useState(false);
+  const [firebaseSyncState, setFirebaseSyncState] = useState<FirebaseSyncState>('connecting');
+  const [firebaseError, setFirebaseError] = useState<string | null>(null);
+
+  const loginToastRef = useRef(false);
+  const firebaseSeededRef = useRef(false);
+  const configSyncTimerRef = useRef<number | null>(null);
+  const latestConfigRef = useRef<StorefrontConfigDoc>({
+    brands,
+    heroConfig,
+    promoBanner,
+    sectionVisibility,
+    promoCodes,
+    siteSettings,
+  });
+  const latestProductsRef = useRef<Product[]>(products);
+  const latestOrdersRef = useRef<OrderRecord[]>(orders);
+
+  latestConfigRef.current = {
+    brands,
+    heroConfig,
+    promoBanner,
+    sectionVisibility,
+    promoCodes,
+    siteSettings,
+  };
+  latestProductsRef.current = products;
+  latestOrdersRef.current = orders;
+
+  // Listen to Firebase Auth state and create/sync the customer profile automatically
+  useEffect(() => {
+    let active = true;
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (!active) return;
+      if (!fbUser) {
+        setCurrentUser(null);
+        return;
+      }
+      const profile = await syncCustomerLoginToFirebase({
+        uid: fbUser.uid,
+        email: fbUser.email || '',
+        displayName: fbUser.displayName || '',
+        photoURL: fbUser.photoURL || '',
+      });
+      if (!active) return;
+      setCurrentUser(profile);
+      setAuthError(null);
+      if (loginToastRef.current) {
+        loginToastRef.current = false;
+        setToast(`Signed in as ${profile.displayName || profile.email}`);
+      }
+    });
+    return () => {
+      active = false;
+      unsubAuth();
+    };
+  }, []);
+
+  // Real-time Firebase Firestore synchronization for public storefront & products
+  useEffect(() => {
+    let active = true;
+
+    testFirestoreConnection().then((status) => {
+      if (!active) return;
+      if (status === 'offline') {
+        setFirebaseSyncState('error');
+        setFirebaseError('Firestore database is still initializing or offline.');
+      } else if (status === 'permission-denied') {
+        setFirebaseSyncState('error');
+        setFirebaseError('Missing or insufficient permissions in Firestore Rules.');
+      }
+    });
+
+    const handleSyncError = (msg: string) => {
+      if (!active) return;
+      setFirebaseSyncState('error');
+      setFirebaseError(msg);
+    };
+
+    const unsubConfig = subscribeStorefrontConfig((exists, data) => {
+      if (!active) return;
+      if (configSyncTimerRef.current !== null) return;
+      if (exists && data) {
+        firebaseSeededRef.current = true;
+        setFirebaseSyncState('live');
+        setFirebaseError(null);
+
+        const shouldPurgeConfig = !readFlag(PURGE_FB_CONFIG_KEY);
+        let configMutated = false;
+
+        const nextBrands =
+          Array.isArray(data.brands) && data.brands.length > 0 ? data.brands : DEFAULT_BRANDS;
+        const nextHero = data.heroConfig ? { ...HERO_SLIDES[0], ...data.heroConfig } : HERO_SLIDES[0];
+        const nextPromoBanner = data.promoBanner
+          ? { ...DEFAULT_PROMO_BANNER, ...data.promoBanner }
+          : DEFAULT_PROMO_BANNER;
+        const nextVisibility = data.sectionVisibility
+          ? { ...DEFAULT_SECTION_VISIBILITY, ...data.sectionVisibility }
+          : DEFAULT_SECTION_VISIBILITY;
+
+        let nextPromoCodes = Array.isArray(data.promoCodes) ? data.promoCodes : DEFAULT_PROMO_CODES;
+        if (shouldPurgeConfig && Array.isArray(data.promoCodes)) {
+          const filtered = data.promoCodes.filter(
+            (r) => !LEGACY_PROMO_CODE_SET.has(r.code.toUpperCase())
+          );
+          if (filtered.length !== data.promoCodes.length) {
+            nextPromoCodes = filtered;
+            configMutated = true;
+          }
+        }
+
+        let nextSettings: SiteSettings = data.siteSettings
+          ? { ...DEFAULT_SITE_SETTINGS, ...data.siteSettings }
+          : DEFAULT_SITE_SETTINGS;
+        if (shouldPurgeConfig && data.siteSettings) {
+          const { cleaned, changed } = scrubLegacySiteSettings(data.siteSettings);
+          if (changed) {
+            nextSettings = { ...DEFAULT_SITE_SETTINGS, ...cleaned };
+            configMutated = true;
+          }
+        }
+
+        if (shouldPurgeConfig) {
+          setFlag(PURGE_FB_CONFIG_KEY);
+          if (configMutated) {
+            void saveStorefrontConfig({
+              brands: nextBrands,
+              heroConfig: nextHero,
+              promoBanner: nextPromoBanner,
+              sectionVisibility: nextVisibility,
+              promoCodes: nextPromoCodes,
+              siteSettings: nextSettings,
+            }).catch(() => {});
+          }
+        }
+
+        if (Array.isArray(data.brands) && data.brands.length > 0) {
+          setBrands(nextBrands);
+        }
+        if (data.heroConfig) {
+          setHeroConfig(nextHero);
+        }
+        if (data.promoBanner) {
+          setPromoBanner(nextPromoBanner);
+        }
+        if (data.sectionVisibility) {
+          setSectionVisibility(nextVisibility);
+        }
+        if (Array.isArray(data.promoCodes)) {
+          setPromoCodes(nextPromoCodes);
+        }
+        if (data.siteSettings) {
+          setSiteSettings(nextSettings);
+        }
+      } else {
+        firebaseSeededRef.current = false;
+        setFlag(PURGE_FB_CONFIG_KEY);
+        setFirebaseSyncState((prev) => (prev === 'error' ? 'error' : 'needs-init'));
+      }
+    }, handleSyncError);
+
+    const unsubProducts = subscribeProducts((remoteProducts) => {
+      if (!active) return;
+      if (!readFlag(PURGE_FB_PRODUCTS_KEY)) {
+        setFlag(PURGE_FB_PRODUCTS_KEY);
+        const cleaned = remoteProducts.filter((p) => !LEGACY_PRODUCT_ID_SET.has(p.id));
+        if (cleaned.length !== remoteProducts.length) {
+          setProducts(cleaned);
+          void syncProductDiffToFirebase(remoteProducts, cleaned).catch(() => {});
+          return;
+        }
+      }
+      if (remoteProducts.length > 0 || firebaseSeededRef.current) {
+        setProducts(remoteProducts);
+      }
+    }, handleSyncError);
+
+    return () => {
+      active = false;
+      unsubConfig();
+      unsubProducts();
+      if (configSyncTimerRef.current) {
+        window.clearTimeout(configSyncTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Live orders & newsletter subscribers sync (all orders in Admin, or user-scoped orders when signed in)
+  useEffect(() => {
+    if (activePage !== 'admin' && !currentUser) return;
+    let active = true;
+
+    const handleScopedError = (msg: string) => {
+      if (!active) return;
+      setFirebaseSyncState('error');
+      setFirebaseError(msg);
+    };
+
+    const unsubOrders =
+      activePage === 'admin'
+        ? subscribeOrders((remoteOrders) => {
+            if (!active) return;
+            if (remoteOrders.length > 0 || firebaseSeededRef.current) {
+              setOrders(remoteOrders);
+            }
+          }, handleScopedError)
+        : currentUser
+        ? subscribeUserOrders(
+            currentUser.uid,
+            (remoteUserOrders) => {
+              if (!active) return;
+              if (remoteUserOrders.length > 0 || firebaseSeededRef.current) {
+                setOrders((prev) => {
+                  const otherOrders = prev.filter(
+                    (o) => o.userId && o.userId !== currentUser.uid
+                  );
+                  return [...remoteUserOrders, ...otherOrders];
+                });
+              }
+            },
+            () => {
+              // Keep cached user orders if Firestore rules temporarily block query
+            }
+          )
+        : () => {};
+
+    const unsubSubscribers =
+      activePage === 'admin'
+        ? subscribeSubscribers((remoteSubs) => {
+            if (!active) return;
+            if (remoteSubs.length > 0 || firebaseSeededRef.current) {
+              setSubscribers(remoteSubs);
+            }
+          }, handleScopedError)
+        : () => {};
+
+    return () => {
+      active = false;
+      unsubOrders();
+      unsubSubscribers();
+    };
+  }, [activePage, currentUser]);
 
   // Sync browser hash navigation (Back / Forward)
   useEffect(() => {
@@ -166,7 +550,7 @@ export default function App() {
     }
   }, [activePage, brands, siteSettings.storeName]);
 
-  // Persist all CMS + Shopper state
+  // Persist local cache & shopper state
   useEffect(() => writeStorage(STORAGE_KEYS.cart, cart), [cart]);
   useEffect(() => writeStorage(STORAGE_KEYS.wishlist, wishlist), [wishlist]);
   useEffect(() => writeStorage(STORAGE_KEYS.orders, orders), [orders]);
@@ -188,6 +572,74 @@ export default function App() {
     const t = window.setTimeout(() => setToast(null), 2400);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  const scheduleCloudinaryCleanup = useCallback((candidateUrls: string[]) => {
+    if (candidateUrls.length === 0) return;
+    queueMicrotask(() => {
+      const stillInUse = [
+        ...latestProductsRef.current.map((p) => p.image),
+        ...collectConfigImageUrls(latestConfigRef.current),
+      ];
+      void deleteCloudinaryImagesByUrls(candidateUrls, stillInUse);
+    });
+  }, []);
+
+  const scheduleStorefrontSync = useCallback(
+    (nextPartial: Partial<StorefrontConfigDoc>, immediate = false) => {
+      const prevUrls = collectConfigImageUrls(latestConfigRef.current);
+      const merged: StorefrontConfigDoc = {
+        ...latestConfigRef.current,
+        ...nextPartial,
+      };
+      latestConfigRef.current = merged;
+      scheduleCloudinaryCleanup(prevUrls);
+
+      if (configSyncTimerRef.current) {
+        window.clearTimeout(configSyncTimerRef.current);
+        configSyncTimerRef.current = null;
+      }
+
+      const runSync = async () => {
+        configSyncTimerRef.current = null;
+        try {
+          if (!firebaseSeededRef.current) {
+            await seedFullCatalogToFirebase(latestConfigRef.current, latestProductsRef.current);
+            firebaseSeededRef.current = true;
+          } else {
+            await saveStorefrontConfig(latestConfigRef.current);
+          }
+          setFirebaseSyncState('live');
+          setFirebaseError(null);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Firebase sync failed';
+          setFirebaseSyncState('error');
+          setFirebaseError(msg);
+        }
+      };
+
+      if (immediate) {
+        void runSync();
+      } else {
+        configSyncTimerRef.current = window.setTimeout(runSync, 150);
+      }
+    },
+    [scheduleCloudinaryCleanup]
+  );
+
+  const handleSyncToFirebaseNow = useCallback(async () => {
+    try {
+      await seedFullCatalogToFirebase(latestConfigRef.current, latestProductsRef.current);
+      firebaseSeededRef.current = true;
+      setFirebaseSyncState('live');
+      setFirebaseError(null);
+      showToast('All store data synced to Firebase live!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Firebase sync failed';
+      setFirebaseSyncState('error');
+      setFirebaseError(msg);
+      showToast('Could not write to Firebase — check Firestore rules.');
+    }
+  }, []);
 
   const navigateToPage = useCallback(
     (page: PageId, scrollTargetId?: string) => {
@@ -312,18 +764,156 @@ export default function App() {
     });
   };
 
+  const accountOrders = useMemo(() => {
+    if (!currentUser) return [];
+    const emailLower = currentUser.email.toLowerCase();
+    return orders.filter(
+      (o) =>
+        o.userId === currentUser.uid ||
+        (emailLower && o.customerEmail?.toLowerCase() === emailLower)
+    );
+  }, [orders, currentUser]);
+
+  const handleGoogleLogin = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    loginToastRef.current = true;
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      loginToastRef.current = false;
+      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
+      setAuthError(msg);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await logoutFirebaseUser();
+      setCurrentUser(null);
+      showToast('Signed out of your account');
+    } catch {
+      showToast('Could not sign out right now');
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const handleSaveProfile = useCallback(
+    async (patch: {
+      displayName: string;
+      phone: string;
+      address: string;
+      area: 'dhaka' | 'outside';
+    }) => {
+      if (!currentUser) return;
+      const updated = await saveCustomerProfileDetails(currentUser.uid, patch);
+      if (updated) {
+        setCurrentUser(updated);
+        showToast('Delivery details saved to your account');
+      }
+    },
+    [currentUser]
+  );
+
   const handlePlaceOrder = (order: OrderRecord) => {
-    setOrders((prev) => [order, ...prev]);
+    if (!currentUser) {
+      setCheckoutOpen(true);
+      return;
+    }
+    const enrichedOrder: OrderRecord = {
+      ...order,
+      userId: currentUser.uid,
+      customerEmail: currentUser.email,
+    };
+    setOrders((prev) => [enrichedOrder, ...prev]);
     setCart([]);
     setPromoCode('');
+    createOrderInFirebase(enrichedOrder).catch(() => {
+      // Local backup saved in storage if offline
+    });
+    saveCustomerProfileDetails(currentUser.uid, {
+      displayName: enrichedOrder.customerName,
+      phone: enrichedOrder.phone,
+      address: enrichedOrder.address,
+      area: enrichedOrder.area,
+    })
+      .then((updated) => {
+        if (updated) setCurrentUser(updated);
+      })
+      .catch(() => {});
   };
 
   const handleSubscribeEmail = (email: string) => {
     setSubscribers((prev) => (prev.includes(email) ? prev : [email, ...prev]));
     showToast('Subscribed to Karomi newsletter');
+    saveSubscriberToFirebase(email).catch(() => {
+      // Local backup saved in storage if offline
+    });
+  };
+
+  const handleUpdateProducts = (nextProducts: Product[]) => {
+    const prev = latestProductsRef.current;
+    latestProductsRef.current = nextProducts;
+    setProducts(nextProducts);
+    scheduleCloudinaryCleanup(prev.map((p) => p.image));
+    if (!firebaseSeededRef.current) {
+      resetCatalogInFirebase(prev, latestConfigRef.current, nextProducts)
+        .then(() => {
+          firebaseSeededRef.current = true;
+          setFirebaseSyncState('live');
+          setFirebaseError(null);
+        })
+        .catch((err) => {
+          setFirebaseSyncState('error');
+          setFirebaseError(err instanceof Error ? err.message : 'Firebase sync failed');
+        });
+    } else {
+      syncProductDiffToFirebase(prev, nextProducts)
+        .then(() => {
+          setFirebaseSyncState('live');
+          setFirebaseError(null);
+        })
+        .catch((err) => {
+          setFirebaseSyncState('error');
+          setFirebaseError(err instanceof Error ? err.message : 'Firebase sync failed');
+        });
+    }
+  };
+
+  const handleUpdateOrders = (nextOrders: OrderRecord[]) => {
+    const prev = latestOrdersRef.current;
+    latestOrdersRef.current = nextOrders;
+    setOrders(nextOrders);
+    syncOrderDiffToFirebase(prev, nextOrders).catch((err) => {
+      setFirebaseSyncState('error');
+      setFirebaseError(err instanceof Error ? err.message : 'Firebase sync failed');
+    });
   };
 
   const handleResetAllDefaults = () => {
+    const prevProducts = latestProductsRef.current;
+    const prevUrls = [
+      ...prevProducts.map((p) => p.image),
+      ...collectConfigImageUrls(latestConfigRef.current),
+    ];
+
+    const defaultConfig: StorefrontConfigDoc = {
+      brands: DEFAULT_BRANDS,
+      heroConfig: HERO_SLIDES[0],
+      promoBanner: DEFAULT_PROMO_BANNER,
+      sectionVisibility: DEFAULT_SECTION_VISIBILITY,
+      promoCodes: DEFAULT_PROMO_CODES,
+      siteSettings: DEFAULT_SITE_SETTINGS,
+    };
+
+    latestProductsRef.current = DEFAULT_PRODUCTS;
+    latestConfigRef.current = defaultConfig;
+
     setProducts(DEFAULT_PRODUCTS);
     setBrands(DEFAULT_BRANDS);
     setHeroConfig(HERO_SLIDES[0]);
@@ -331,31 +921,84 @@ export default function App() {
     setSectionVisibility(DEFAULT_SECTION_VISIBILITY);
     setPromoCodes(DEFAULT_PROMO_CODES);
     setSiteSettings(DEFAULT_SITE_SETTINGS);
+
+    scheduleCloudinaryCleanup(prevUrls);
+
+    resetCatalogInFirebase(prevProducts, defaultConfig, DEFAULT_PRODUCTS)
+      .then(() => {
+        firebaseSeededRef.current = true;
+        setFirebaseSyncState('live');
+      })
+      .catch(() => {});
   };
 
   const handleImportAll = (payload: Record<string, unknown>): boolean => {
     try {
-      if (Array.isArray(payload.products)) setProducts(payload.products as Product[]);
-      if (Array.isArray(payload.brands)) setBrands(payload.brands as BrandInfo[]);
-      if (payload.heroConfig && typeof payload.heroConfig === 'object') {
-        setHeroConfig(payload.heroConfig as HeroSlide);
-      }
-      if (payload.promoBanner && typeof payload.promoBanner === 'object') {
-        setPromoBanner(payload.promoBanner as PromoBannerConfig);
-      }
-      if (payload.sectionVisibility && typeof payload.sectionVisibility === 'object') {
-        setSectionVisibility(payload.sectionVisibility as SectionVisibility);
-      }
-      if (Array.isArray(payload.promoCodes)) {
-        setPromoCodes(payload.promoCodes as PromoCodeRule[]);
-      }
-      if (payload.siteSettings && typeof payload.siteSettings === 'object') {
-        setSiteSettings(payload.siteSettings as SiteSettings);
-      }
+      const prevProducts = latestProductsRef.current;
+      const prevUrls = [
+        ...prevProducts.map((p) => p.image),
+        ...collectConfigImageUrls(latestConfigRef.current),
+      ];
+
+      const nextProducts = Array.isArray(payload.products)
+        ? (payload.products as Product[])
+        : prevProducts;
+      const nextBrands = Array.isArray(payload.brands)
+        ? (payload.brands as BrandInfo[])
+        : brands;
+      const nextHero =
+        payload.heroConfig && typeof payload.heroConfig === 'object'
+          ? (payload.heroConfig as HeroSlide)
+          : heroConfig;
+      const nextPromoBanner =
+        payload.promoBanner && typeof payload.promoBanner === 'object'
+          ? (payload.promoBanner as PromoBannerConfig)
+          : promoBanner;
+      const nextVisibility =
+        payload.sectionVisibility && typeof payload.sectionVisibility === 'object'
+          ? (payload.sectionVisibility as SectionVisibility)
+          : sectionVisibility;
+      const nextPromoCodes = Array.isArray(payload.promoCodes)
+        ? (payload.promoCodes as PromoCodeRule[])
+        : promoCodes;
+      const nextSettings =
+        payload.siteSettings && typeof payload.siteSettings === 'object'
+          ? (payload.siteSettings as SiteSettings)
+          : siteSettings;
+
+      const nextConfig: StorefrontConfigDoc = {
+        brands: nextBrands,
+        heroConfig: nextHero,
+        promoBanner: nextPromoBanner,
+        sectionVisibility: nextVisibility,
+        promoCodes: nextPromoCodes,
+        siteSettings: nextSettings,
+      };
+
+      latestProductsRef.current = nextProducts;
+      latestConfigRef.current = nextConfig;
+
+      setProducts(nextProducts);
+      setBrands(nextBrands);
+      setHeroConfig(nextHero);
+      setPromoBanner(nextPromoBanner);
+      setSectionVisibility(nextVisibility);
+      setPromoCodes(nextPromoCodes);
+      setSiteSettings(nextSettings);
       if (Array.isArray(payload.orders)) setOrders(payload.orders as OrderRecord[]);
       if (Array.isArray(payload.subscribers)) {
         setSubscribers(payload.subscribers as string[]);
       }
+
+      scheduleCloudinaryCleanup(prevUrls);
+
+      resetCatalogInFirebase(prevProducts, nextConfig, nextProducts)
+        .then(() => {
+          firebaseSeededRef.current = true;
+          setFirebaseSyncState('live');
+        })
+        .catch(() => {});
+
       return true;
     } catch {
       return false;
@@ -364,35 +1007,41 @@ export default function App() {
 
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#F6F9FE] text-[#0A2259]">
-      <Header
-        brands={brands}
-        siteSettings={siteSettings}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onSearchSubmit={() => {
-          if (activePage !== 'home') {
-            navigateToPage('home', 'featured-products');
-          } else {
-            const el = document.getElementById('featured-products');
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      {activePage !== 'admin' && (
+        <Header
+          brands={brands}
+          siteSettings={siteSettings}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onSearchSubmit={() => {
+            if (activePage !== 'home') {
+              navigateToPage('home', 'featured-products');
+            } else {
+              const el = document.getElementById('featured-products');
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }}
+          activePage={activePage}
+          onNavigatePage={(page) => navigateToPage(page)}
+          onOpenHotDeals={handleOpenHotDeals}
+          cartCount={cartCount}
+          wishlistCount={wishlist.length}
+          mobileMenuOpen={mobileMenuOpen}
+          onToggleMobileMenu={(open) =>
+            setMobileMenuOpen((prev) => (typeof open === 'boolean' ? open : !prev))
           }
-        }}
-        activePage={activePage}
-        onNavigatePage={(page) => navigateToPage(page)}
-        onOpenHotDeals={handleOpenHotDeals}
-        cartCount={cartCount}
-        wishlistCount={wishlist.length}
-        mobileMenuOpen={mobileMenuOpen}
-        onToggleMobileMenu={(open) =>
-          setMobileMenuOpen((prev) => (typeof open === 'boolean' ? open : !prev))
-        }
-        onOpenCart={() => setCartOpen(true)}
-        onOpenWishlist={() => setWishlistOpen(true)}
-        onOpenAccount={() => setAccountOpen(true)}
-        onOpenInfoModal={setInfoTopic}
-        onSelectProduct={(p) => setQuickViewProduct(p)}
-        allProducts={products}
-      />
+          onOpenCart={() => setCartOpen(true)}
+          onOpenWishlist={() => setWishlistOpen(true)}
+          onOpenAccount={() => {
+            setAuthError(null);
+            setAccountOpen(true);
+          }}
+          onOpenInfoModal={setInfoTopic}
+          onSelectProduct={(p) => setQuickViewProduct(p)}
+          allProducts={products}
+          currentUser={currentUser}
+        />
+      )}
 
       <main className="flex-1">
         {activePage === 'admin' ? (
@@ -406,17 +1055,47 @@ export default function App() {
             siteSettings={siteSettings}
             orders={orders}
             subscribers={subscribers}
-            onUpdateProducts={setProducts}
-            onUpdateBrands={setBrands}
-            onUpdateHero={setHeroConfig}
-            onUpdatePromoBanner={setPromoBanner}
-            onUpdateVisibility={setSectionVisibility}
-            onUpdatePromoCodes={setPromoCodes}
-            onUpdateSiteSettings={setSiteSettings}
-            onUpdateOrders={setOrders}
+            firebaseSyncState={firebaseSyncState}
+            firebaseError={firebaseError}
+            onSyncToFirebase={handleSyncToFirebaseNow}
+            onUpdateProducts={handleUpdateProducts}
+            onUpdateBrands={(next) => {
+              setBrands(next);
+              scheduleStorefrontSync({ brands: next });
+            }}
+            onUpdateHero={(next) => {
+              setHeroConfig(next);
+              scheduleStorefrontSync({ heroConfig: next });
+            }}
+            onUpdatePromoBanner={(next) => {
+              setPromoBanner(next);
+              scheduleStorefrontSync({ promoBanner: next });
+            }}
+            onUpdateVisibility={(next) => {
+              setSectionVisibility(next);
+              scheduleStorefrontSync({ sectionVisibility: next });
+            }}
+            onUpdatePromoCodes={(next) => {
+              setPromoCodes(next);
+              scheduleStorefrontSync({ promoCodes: next });
+            }}
+            onUpdateSiteSettings={(next) => {
+              setSiteSettings(next);
+              scheduleStorefrontSync({ siteSettings: next });
+            }}
+            onUpdateOrders={handleUpdateOrders}
             onResetAllDefaults={handleResetAllDefaults}
             onImportAll={handleImportAll}
-            onExitAdmin={() => navigateToPage('home')}
+            onExitAdmin={() => {
+              if (configSyncTimerRef.current !== null) {
+                scheduleStorefrontSync({}, true);
+              }
+              navigateToPage('home');
+            }}
+            onPreviewPopup={(draftSettings) => {
+              setPreviewPopupSettings(draftSettings || null);
+              setPopupPreviewNonce((n) => n + 1);
+            }}
             onNotify={showToast}
           />
         ) : activePage === 'home' ? (
@@ -442,6 +1121,7 @@ export default function App() {
               <ProductGrid
                 brands={brands}
                 products={visibleProducts}
+                totalCatalogCount={products.length}
                 selectedBrand={selectedBrand}
                 showAllProducts={showAllProducts}
                 searchQuery={searchQuery}
@@ -468,9 +1148,31 @@ export default function App() {
               showPromoBanner={sectionVisibility.promoBanner}
               showTrustAndCommunity={sectionVisibility.trustAndCommunity}
               onSubscribeEmail={handleSubscribeEmail}
-              onShopPromo={handleOpenHotDeals}
+              onShopPromo={() => {
+                if (promoBanner.targetBrand === 'promo-page') {
+                  navigateToPage('promo-page');
+                } else if (promoBanner.targetBrand && promoBanner.targetBrand !== 'all') {
+                  navigateToPage(promoBanner.targetBrand);
+                } else {
+                  handleOpenHotDeals();
+                }
+              }}
             />
           </>
+        ) : activePage === 'promo-page' ? (
+          <PromoPage
+            promoBanner={promoBanner}
+            brands={brands}
+            freeShippingThreshold={siteSettings.freeShippingThreshold}
+            products={products}
+            wishlistIds={wishlist}
+            searchQuery={searchQuery}
+            onClearSearch={() => setSearchQuery('')}
+            onNavigatePage={(page) => navigateToPage(page)}
+            onQuickView={(p) => setQuickViewProduct(p)}
+            onAddToCart={(p) => handleAddToCart(p)}
+            onToggleWishlist={handleToggleWishlist}
+          />
         ) : (
           <DivisionPage
             divisionId={activePage}
@@ -488,34 +1190,44 @@ export default function App() {
         )}
       </main>
 
-      <Footer
-        brands={brands}
-        siteSettings={siteSettings}
-        onNavigatePage={(page) => navigateToPage(page)}
-        onOpenInfoModal={setInfoTopic}
-      />
+      {activePage !== 'admin' && (
+        <>
+          <Footer
+            brands={brands}
+            siteSettings={siteSettings}
+            onNavigatePage={(page) => navigateToPage(page)}
+            onOpenInfoModal={setInfoTopic}
+            onOpenAccount={() => {
+              setAuthError(null);
+              setAccountOpen(true);
+            }}
+          />
 
-      <MobileBottomNav
-        activeTab={mobileTab}
-        wishlistCount={wishlist.length}
-        onSelectTab={(tab) => {
-          setMobileTab(tab);
-          if (tab === 'home') {
-            setMobileMenuOpen(false);
-            navigateToPage('home');
-          } else if (tab === 'categories') {
-            setMobileMenuOpen(false);
-            navigateToPage('home', 'our-brands');
-          } else if (tab === 'wishlist') {
-            setWishlistOpen(true);
-          } else if (tab === 'account') {
-            setAccountOpen(true);
-          } else if (tab === 'more') {
-            setMobileMenuOpen(true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }
-        }}
-      />
+          <MobileBottomNav
+            activeTab={mobileTab}
+            wishlistCount={wishlist.length}
+            currentUser={currentUser}
+            onSelectTab={(tab) => {
+              setMobileTab(tab);
+              if (tab === 'home') {
+                setMobileMenuOpen(false);
+                navigateToPage('home');
+              } else if (tab === 'categories') {
+                setMobileMenuOpen(false);
+                navigateToPage('home', 'our-brands');
+              } else if (tab === 'wishlist') {
+                setWishlistOpen(true);
+              } else if (tab === 'account') {
+                setAuthError(null);
+                setAccountOpen(true);
+              } else if (tab === 'more') {
+                setMobileMenuOpen(true);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+          />
+        </>
+      )}
 
       {/* Interactive Drawers & Modals */}
       <ProductQuickViewModal
@@ -534,12 +1246,14 @@ export default function App() {
         promoCode={promoCode}
         promoCodes={promoCodes}
         siteSettings={siteSettings}
+        currentUser={currentUser}
         onPromoChange={setPromoCode}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveCartItem}
         onCheckout={() => {
           setCartOpen(false);
+          setAuthError(null);
           setCheckoutOpen(true);
         }}
       />
@@ -551,6 +1265,10 @@ export default function App() {
         promoCode={promoCode}
         promoCodes={promoCodes}
         siteSettings={siteSettings}
+        currentUser={currentUser}
+        authLoading={authLoading}
+        authError={authError}
+        onGoogleLogin={handleGoogleLogin}
         onClose={() => setCheckoutOpen(false)}
         onPlaceOrder={handlePlaceOrder}
       />
@@ -569,7 +1287,14 @@ export default function App() {
 
       <AccountModal
         isOpen={accountOpen}
-        orders={orders}
+        orders={accountOrders}
+        currentUser={currentUser}
+        authLoading={authLoading}
+        authError={authError}
+        siteSettings={siteSettings}
+        onGoogleLogin={handleGoogleLogin}
+        onLogout={handleLogout}
+        onSaveProfile={handleSaveProfile}
         onClose={() => setAccountOpen(false)}
       />
 
@@ -577,6 +1302,23 @@ export default function App() {
         topic={infoTopic}
         siteSettings={siteSettings}
         onClose={() => setInfoTopic(null)}
+      />
+
+      <NewsletterPopup
+        siteSettings={activePage === 'admin' && previewPopupSettings ? previewPopupSettings : siteSettings}
+        disabled={activePage === 'admin'}
+        previewNonce={popupPreviewNonce}
+        onSubscribe={handleSubscribeEmail}
+      />
+
+      <AdminLoginModal
+        isOpen={adminLoginOpen}
+        siteSettings={siteSettings}
+        onClose={() => setAdminLoginOpen(false)}
+        onSuccess={() => {
+          navigateToPage('admin');
+          showToast('Successfully signed in to Admin Panel');
+        }}
       />
 
       {/* Lightweight Toast Notification */}

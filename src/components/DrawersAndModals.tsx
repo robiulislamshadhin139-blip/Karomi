@@ -14,10 +14,15 @@ import {
   CreditCard,
   Banknote,
   Smartphone,
+  LogOut,
+  Loader2,
+  Mail,
+  Pencil,
 } from 'lucide-react';
 import {
   Product,
   CartItem,
+  CustomerProfile,
   OrderRecord,
   PromoCodeRule,
   SiteSettings,
@@ -26,6 +31,43 @@ import {
 } from '../data/catalog';
 import { InfoModalTopic } from './Header';
 import { KaromiLogo } from './KaromiLogo';
+
+const GoogleSignInButton: React.FC<{
+  loading?: boolean;
+  label?: string;
+  onClick: () => void;
+}> = ({ loading = false, label = 'Continue with Gmail', onClick }) => (
+  <button
+    type="button"
+    disabled={loading}
+    onClick={onClick}
+    className="w-full py-3 px-4 rounded-xl bg-white hover:bg-[#F8FAFF] border border-[#CFE0F5] hover:border-[#0052CC] text-[#0A2259] font-display font-bold text-sm shadow-sm flex items-center justify-center gap-2.5 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+  >
+    {loading ? (
+      <Loader2 className="w-4 h-4 animate-spin text-[#0052CC]" />
+    ) : (
+      <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+        <path
+          fill="#4285F4"
+          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+        />
+        <path
+          fill="#34A853"
+          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+        />
+        <path
+          fill="#EA4335"
+          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+        />
+      </svg>
+    )}
+    <span>{loading ? 'Signing in with Gmail...' : label}</span>
+  </button>
+);
 
 /* -------------------------------------------------------------------------- */
 /* 1. Product Quick View Modal                                                */
@@ -63,121 +105,129 @@ export const ProductQuickViewModal: React.FC<QuickViewProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-2.5 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={product.name}
     >
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden animate-fade-slide relative">
+      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden animate-fade-slide relative my-auto max-h-[92vh] flex flex-col">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close product details"
-          className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-[#0A2259] flex items-center justify-center transition-colors z-10 cursor-pointer"
+          className="absolute top-3 right-3 sm:top-3.5 sm:right-3.5 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-[#0A2259] flex items-center justify-center transition-colors z-20 cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="grid grid-cols-1 md:grid-cols-12">
+        <div className="overflow-y-auto no-scrollbar flex-1 p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-4">
           {/* Left Image */}
-          <div className="md:col-span-5 bg-[#F6F9FE] p-6 flex flex-col items-center justify-center relative">
+          <div className="md:col-span-5 bg-[#F6F9FE] rounded-xl p-4 sm:p-6 flex flex-col items-center justify-center relative shrink-0">
             {product.discountPercent > 0 && (
-              <span className="absolute top-3.5 left-3.5 px-2.5 py-0.5 rounded-full bg-[#0052CC] text-white text-xs font-bold tabular-nums">
+              <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-[#0052CC] text-white text-[10px] sm:text-xs font-bold tabular-nums">
                 -{product.discountPercent}% OFF
               </span>
             )}
-            <img
-              src={product.image}
-              alt={product.name}
-              referrerPolicy="no-referrer"
-              className="w-full max-h-60 object-contain"
-            />
+            {product.image ? (
+              <img
+                src={product.image}
+                alt={product.name}
+                referrerPolicy="no-referrer"
+                className="w-full h-40 sm:h-52 object-contain"
+              />
+            ) : (
+              <div className="w-full h-40 sm:h-52 flex items-center justify-center text-slate-300">
+                <Package className="w-12 h-12" />
+              </div>
+            )}
           </div>
 
           {/* Right Purchase Module */}
-          <div className="md:col-span-7 p-6 flex flex-col">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#0052CC]">
-              {product.brandLabel} · {product.category}
-            </div>
-            <h3 className="font-display font-extrabold text-xl sm:text-2xl text-[#0A2259] mt-1">
-              {product.name}
-            </h3>
+          <div className="md:col-span-7 flex flex-col justify-between">
+            <div>
+              <div className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#0052CC]">
+                {product.brandLabel} · {product.category}
+              </div>
+              <h3 className="font-display font-extrabold text-lg sm:text-2xl text-[#0A2259] mt-0.5 leading-tight">
+                {product.name}
+              </h3>
 
-            <div className="flex items-center gap-2 mt-1.5 text-xs text-slate-600">
-              <span className="flex items-center gap-1 font-bold text-[#0A2259]">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                {product.rating.toFixed(1)}
-              </span>
-              <span>({product.reviewsLabel} verified reviews)</span>
-              <span>·</span>
-              <span className="text-emerald-700 font-semibold">In Stock</span>
-            </div>
+              <div className="flex items-center gap-2 mt-1 text-[11px] sm:text-xs text-slate-600">
+                <span className="flex items-center gap-1 font-bold text-[#0A2259]">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                  {product.rating.toFixed(1)}
+                </span>
+                <span>({product.reviewsLabel} reviews)</span>
+                <span>·</span>
+                <span className="text-emerald-700 font-semibold">In Stock</span>
+              </div>
 
-            <div className="mt-4 flex items-baseline gap-2.5">
-              <span className="font-display font-extrabold text-2xl text-[#F97316] tabular-nums">
-                ৳{product.price}
-              </span>
-              <span className="text-sm text-slate-400 line-through tabular-nums">
-                ৳{product.originalPrice}
-              </span>
-              <span className="text-xs font-semibold text-emerald-700">
-                Save ৳{product.originalPrice - product.price}
-              </span>
-            </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="font-display font-extrabold text-xl sm:text-2xl text-[#F97316] tabular-nums">
+                  ৳{product.price}
+                </span>
+                <span className="text-xs sm:text-sm text-slate-400 line-through tabular-nums">
+                  ৳{product.originalPrice}
+                </span>
+                <span className="text-[11px] sm:text-xs font-semibold text-emerald-700">
+                  Save ৳{product.originalPrice - product.price}
+                </span>
+              </div>
 
-            <p className="text-sm text-slate-600 mt-3 leading-relaxed">
-              {product.description}
-            </p>
+              <p className="text-xs sm:text-sm text-slate-600 mt-2.5 leading-relaxed">
+                {product.description}
+              </p>
 
-            <ul className="mt-3 space-y-1 text-xs text-slate-600">
-              {product.highlights.map((h) => (
-                <li key={h} className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#0052CC] shrink-0" />
-                  <span>{h}</span>
-                </li>
-              ))}
-            </ul>
-
-            {/* Variant Picker */}
-            <div className="mt-4">
-              <p className="text-xs font-bold text-[#0A2259] mb-1.5">Select Option:</p>
-              <div className="flex flex-wrap gap-1.5">
-                {product.variants.map((variant) => (
-                  <button
-                    key={variant}
-                    type="button"
-                    onClick={() => setSelectedVariant(variant)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      activeVariant === variant
-                        ? 'bg-[#0A2259] text-white border-[#0A2259]'
-                        : 'bg-white text-[#0A2259] border-slate-200 hover:border-[#0052CC]'
-                    }`}
-                  >
-                    {variant}
-                  </button>
+              <ul className="mt-2.5 space-y-1 text-[11px] sm:text-xs text-slate-600">
+                {product.highlights.map((h) => (
+                  <li key={h} className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0052CC] shrink-0" />
+                    <span>{h}</span>
+                  </li>
                 ))}
+              </ul>
+
+              {/* Variant Picker */}
+              <div className="mt-3.5">
+                <p className="text-[11px] sm:text-xs font-bold text-[#0A2259] mb-1.5">Select Option:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {product.variants.map((variant) => (
+                    <button
+                      key={variant}
+                      type="button"
+                      onClick={() => setSelectedVariant(variant)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                        activeVariant === variant
+                          ? 'bg-[#0A2259] text-white border-[#0A2259]'
+                          : 'bg-white text-[#0A2259] border-slate-200 hover:border-[#0052CC]'
+                      }`}
+                    >
+                      {variant}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
             {/* Quantity + Actions */}
-            <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+            <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
               <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   aria-label="Decrease quantity"
-                  className="p-2 text-[#0A2259] hover:bg-slate-200/70 rounded-l-lg cursor-pointer"
+                  className="p-1.5 sm:p-2 text-[#0A2259] hover:bg-slate-200/70 rounded-l-lg cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="px-3 text-sm font-bold tabular-nums text-[#0A2259]">
+                <span className="px-2.5 sm:px-3 text-xs sm:text-sm font-bold tabular-nums text-[#0A2259]">
                   {quantity}
                 </span>
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => q + 1)}
                   aria-label="Increase quantity"
-                  className="p-2 text-[#0A2259] hover:bg-slate-200/70 rounded-r-lg cursor-pointer"
+                  className="p-1.5 sm:p-2 text-[#0A2259] hover:bg-slate-200/70 rounded-r-lg cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -189,9 +239,9 @@ export const ProductQuickViewModal: React.FC<QuickViewProps> = ({
                   onAddToCart(product, activeVariant, quantity);
                   onClose();
                 }}
-                className="flex-1 px-4 py-2.5 rounded-lg bg-[#EBF2FF] hover:bg-[#0052CC] text-[#0052CC] hover:text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 px-3 py-2 sm:py-2.5 rounded-lg bg-[#EBF2FF] hover:bg-[#0052CC] text-[#0052CC] hover:text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <ShoppingCart className="w-4 h-4" />
+                <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span>Add to Cart</span>
               </button>
 
@@ -233,6 +283,7 @@ interface CartDrawerProps {
   promoCode: string;
   promoCodes?: PromoCodeRule[];
   siteSettings?: SiteSettings;
+  currentUser?: CustomerProfile | null;
   onPromoChange: (code: string) => void;
   onClose: () => void;
   onUpdateQty: (productId: string, variant: string, delta: number) => void;
@@ -247,6 +298,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   promoCode,
   promoCodes = DEFAULT_PROMO_CODES,
   siteSettings = DEFAULT_SITE_SETTINGS,
+  currentUser,
   onPromoChange,
   onClose,
   onUpdateQty,
@@ -376,12 +428,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 key={`${item.productId}-${item.variant}`}
                 className="flex gap-3 p-3 rounded-xl border border-slate-100 bg-white shadow-xs"
               >
-                <img
-                  src={item.product.image}
-                  alt={item.product.name}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-16 object-contain rounded-lg bg-[#F8FAFD] p-1 shrink-0"
-                />
+                {item.product.image ? (
+                  <img
+                    src={item.product.image}
+                    alt={item.product.name}
+                    referrerPolicy="no-referrer"
+                    className="w-16 h-16 object-contain rounded-lg bg-[#F8FAFD] p-1 shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-lg bg-[#F8FAFD] flex items-center justify-center text-slate-300 shrink-0">
+                    <Package className="w-6 h-6" />
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-display font-bold text-sm text-[#0A2259] truncate">
@@ -439,7 +497,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 type="text"
                 value={promoInput}
                 onChange={(e) => setPromoInput(e.target.value)}
-                placeholder="Promo code (e.g. KAROMI10)"
+                placeholder="Enter promo code"
                 className="flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
               />
               <button
@@ -476,12 +534,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
             </div>
 
+            {!currentUser && (
+              <p className="text-[11px] font-semibold text-[#0052CC] bg-[#EBF2FF] border border-[#CFE0F5] rounded-lg px-3 py-1.5 text-center">
+                Gmail sign-in is required at checkout to place your order.
+              </p>
+            )}
+
             <button
               type="button"
               onClick={onCheckout}
               className="w-full py-3 rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#F97316] hover:brightness-110 text-white font-display font-bold text-sm shadow-md transition-all cursor-pointer"
             >
-              Proceed to Checkout · ৳{afterDiscount}
+              {currentUser
+                ? `Proceed to Checkout · ৳${afterDiscount}`
+                : `Sign in & Checkout · ৳${afterDiscount}`}
             </button>
           </div>
         )}
@@ -500,6 +566,10 @@ interface CheckoutModalProps {
   promoCode: string;
   promoCodes?: PromoCodeRule[];
   siteSettings?: SiteSettings;
+  currentUser: CustomerProfile | null;
+  authLoading?: boolean;
+  authError?: string | null;
+  onGoogleLogin: () => Promise<void>;
   onClose: () => void;
   onPlaceOrder: (order: OrderRecord) => void;
 }
@@ -511,6 +581,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   promoCode,
   promoCodes = DEFAULT_PROMO_CODES,
   siteSettings = DEFAULT_SITE_SETTINGS,
+  currentUser,
+  authLoading = false,
+  authError = null,
+  onGoogleLogin,
   onClose,
   onPlaceOrder,
 }) => {
@@ -528,6 +602,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setError('');
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && currentUser && !confirmedOrder) {
+      setName((prev) => prev || currentUser.displayName || '');
+      setPhone((prev) => prev || currentUser.phone || '');
+      setAddress((prev) => prev || currentUser.address || '');
+      if (currentUser.area) setArea(currentUser.area);
+    }
+  }, [isOpen, currentUser, confirmedOrder]);
 
   if (!isOpen) return null;
 
@@ -557,6 +640,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) {
+      setError('Please sign in with Gmail before placing an order.');
+      return;
+    }
     if (!name.trim() || !phone.trim() || !address.trim()) {
       setError('Please complete your full name, phone number, and delivery address.');
       return;
@@ -564,6 +651,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const newOrder: OrderRecord = {
       id: `KR-${Math.floor(1000 + Math.random() * 9000)}`,
+      userId: currentUser.uid,
+      customerEmail: currentUser.email,
       createdAt: new Date().toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'short',
@@ -628,6 +717,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <span className="text-slate-500">Customer</span>
                 <span className="font-bold text-[#0A2259]">{confirmedOrder.customerName}</span>
               </div>
+              {confirmedOrder.customerEmail && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Account Email</span>
+                  <span className="font-semibold text-[#0A2259]">{confirmedOrder.customerEmail}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-500">Phone</span>
                 <span className="font-semibold text-[#0A2259] tabular-nums">{confirmedOrder.phone}</span>
@@ -652,15 +747,73 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               Back to Storefront
             </button>
           </div>
+        ) : !currentUser ? (
+          <div className="p-6 sm:p-7 space-y-4">
+            <div className="text-center space-y-2">
+              <KaromiLogo variant="header" src={siteSettings.logoUrl} alt={siteSettings.storeName} className="h-9 w-auto mx-auto" />
+              <h3 className="font-display font-extrabold text-xl text-[#0A2259]">
+                Sign in with Gmail to Order
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+                Sign in using your Gmail account to automatically create your Karomi account and complete your order.
+              </p>
+            </div>
+
+            <div className="bg-[#F6F9FE] border border-[#DCE6F5] rounded-xl p-4 text-xs space-y-1.5">
+              <div className="flex justify-between text-slate-600">
+                <span>Cart Items</span>
+                <span className="font-bold text-[#0A2259]">
+                  {resolvedItems.reduce((sum, i) => sum + i.quantity, 0)} item(s)
+                </span>
+              </div>
+              <div className="flex justify-between text-sm font-extrabold text-[#0A2259]">
+                <span>Order Total (incl. est. delivery)</span>
+                <span className="text-[#F97316] tabular-nums">৳{total}</span>
+              </div>
+            </div>
+
+            {authError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                {authError}
+              </div>
+            )}
+
+            <GoogleSignInButton
+              loading={authLoading}
+              label="Continue with Gmail to Order"
+              onClick={() => void onGoogleLogin()}
+            />
+
+            <p className="text-[11px] text-center text-slate-500">
+              Your account is created instantly upon Gmail login — no extra password needed.
+            </p>
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4">
-            <div>
-              <h3 className="font-display font-extrabold text-xl text-[#0A2259]">
-                Express Checkout
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Fast Cash on Delivery &amp; digital checkout across Bangladesh.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+              <div>
+                <h3 className="font-display font-extrabold text-xl text-[#0A2259]">
+                  Express Checkout
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Fast Cash on Delivery &amp; digital checkout across Bangladesh.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#F4F8FF] border border-[#DCE6F5]">
+                {currentUser.photoURL ? (
+                  <img
+                    src={currentUser.photoURL}
+                    alt={currentUser.displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-5 h-5 rounded-full object-cover"
+                  />
+                ) : (
+                  <Mail className="w-3.5 h-3.5 text-[#0052CC]" />
+                )}
+                <span className="text-[11px] font-semibold text-[#0A2259] max-w-[160px] truncate">
+                  {currentUser.email}
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -870,12 +1023,18 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
                 key={p.id}
                 className="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-white shadow-xs"
               >
-                <img
-                  src={p.image}
-                  alt={p.name}
-                  referrerPolicy="no-referrer"
-                  className="w-14 h-14 object-contain rounded-lg bg-[#F8FAFD] p-1 shrink-0"
-                />
+                {p.image ? (
+                  <img
+                    src={p.image}
+                    alt={p.name}
+                    referrerPolicy="no-referrer"
+                    className="w-14 h-14 object-contain rounded-lg bg-[#F8FAFD] p-1 shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-lg bg-[#F8FAFD] flex items-center justify-center text-slate-300 shrink-0">
+                    <Package className="w-5 h-5" />
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   <h3 className="font-display font-bold text-sm text-[#0A2259] truncate">
                     {p.name}
@@ -912,11 +1071,68 @@ export const WishlistDrawer: React.FC<WishlistDrawerProps> = ({
 interface AccountModalProps {
   isOpen: boolean;
   orders: OrderRecord[];
+  currentUser: CustomerProfile | null;
+  authLoading?: boolean;
+  authError?: string | null;
+  siteSettings?: SiteSettings;
+  onGoogleLogin: () => Promise<void>;
+  onLogout: () => Promise<void>;
+  onSaveProfile?: (patch: {
+    displayName: string;
+    phone: string;
+    address: string;
+    area: 'dhaka' | 'outside';
+  }) => Promise<void>;
   onClose: () => void;
 }
 
-export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, orders, onClose }) => {
+export const AccountModal: React.FC<AccountModalProps> = ({
+  isOpen,
+  orders,
+  currentUser,
+  authLoading = false,
+  authError = null,
+  siteSettings = DEFAULT_SITE_SETTINGS,
+  onGoogleLogin,
+  onLogout,
+  onSaveProfile,
+  onClose,
+}) => {
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileAddress, setProfileAddress] = useState('');
+  const [profileArea, setProfileArea] = useState<'dhaka' | 'outside'>('dhaka');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && currentUser) {
+      setProfileName(currentUser.displayName || '');
+      setProfilePhone(currentUser.phone || '');
+      setProfileAddress(currentUser.address || '');
+      setProfileArea(currentUser.area || 'dhaka');
+      setEditingProfile(false);
+    }
+  }, [isOpen, currentUser]);
+
   if (!isOpen) return null;
+
+  const handleSaveProfileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveProfile) return;
+    setSavingProfile(true);
+    try {
+      await onSaveProfile({
+        displayName: profileName.trim() || currentUser?.displayName || '',
+        phone: profilePhone.trim(),
+        address: profileAddress.trim(),
+        area: profileArea,
+      });
+      setEditingProfile(false);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   return (
     <div
@@ -930,7 +1146,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, orders, onCl
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-[#0052CC]" />
             <h3 className="font-display font-extrabold text-lg text-[#0A2259]">
-              My Account &amp; Orders
+              {currentUser ? 'My Account & Orders' : 'Sign in to Karomi'}
             </h3>
           </div>
           <button
@@ -943,46 +1159,235 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, orders, onCl
           </button>
         </div>
 
-        <div className="p-6 max-h-[70vh] overflow-y-auto space-y-4">
-          {orders.length === 0 ? (
-            <div className="text-center py-8">
-              <ShieldCheck className="w-10 h-10 text-[#0052CC] mx-auto mb-2 opacity-75" />
-              <p className="font-display font-bold text-[#0A2259]">No orders placed yet</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Once you complete a checkout, your order receipt and tracking status will appear here.
-              </p>
-            </div>
-          ) : (
-            orders.map((order) => (
-              <div
-                key={order.id}
-                className="border border-[#DCE6F5] rounded-xl p-4 bg-[#F8FAFE] space-y-2"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-display font-extrabold text-[#0A2259]">
-                    Order #{order.id}
-                  </span>
-                  <span className="text-slate-500">{order.createdAt}</span>
+        <div className="p-6 max-h-[75vh] overflow-y-auto space-y-4">
+          {!currentUser ? (
+            <div className="space-y-4 py-2 text-center">
+              <KaromiLogo
+                variant="header"
+                src={siteSettings.logoUrl}
+                alt={siteSettings.storeName}
+                className="h-9 w-auto mx-auto"
+              />
+              <div>
+                <h4 className="font-display font-extrabold text-lg text-[#0A2259]">
+                  Login with your Gmail Account
+                </h4>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-sm mx-auto leading-relaxed">
+                  Anyone can sign in with Gmail. Your Karomi customer account is created automatically so you can place orders and track deliveries.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold text-[#0A2259] bg-[#F6F9FE] border border-[#DCE6F5] rounded-xl p-3">
+                <div className="space-y-0.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto" />
+                  <p>Instant Account</p>
                 </div>
-                <p className="text-xs font-semibold text-emerald-700">{order.status}</p>
-                <div className="text-xs text-slate-600 space-y-1">
-                  {order.items.map((item) => (
-                    <div key={`${item.productId}-${item.variant}`} className="flex justify-between">
-                      <span>
-                        {item.name} ({item.variant}) × {item.quantity}
-                      </span>
-                      <span className="font-semibold tabular-nums">
-                        ৳{item.price * item.quantity}
-                      </span>
-                    </div>
-                  ))}
+                <div className="space-y-0.5">
+                  <ShoppingCart className="w-4 h-4 text-[#0052CC] mx-auto" />
+                  <p>Fast Checkout</p>
                 </div>
-                <div className="border-t border-slate-200 pt-2 flex justify-between text-xs font-extrabold text-[#0A2259]">
-                  <span>Total ({order.paymentMethod.toUpperCase()})</span>
-                  <span className="text-[#F97316] tabular-nums">৳{order.total}</span>
+                <div className="space-y-0.5">
+                  <Truck className="w-4 h-4 text-[#F97316] mx-auto" />
+                  <p>Order Tracking</p>
                 </div>
               </div>
-            ))
+
+              {authError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 text-left">
+                  {authError}
+                </div>
+              )}
+
+              <GoogleSignInButton
+                loading={authLoading}
+                label="Continue with Gmail (Google)"
+                onClick={() => void onGoogleLogin()}
+              />
+            </div>
+          ) : (
+            <>
+              {/* Logged-In Gmail Account Header Card */}
+              <div className="rounded-xl border border-[#CFE0F5] bg-[#F4F8FF] p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {currentUser.photoURL ? (
+                    <img
+                      src={currentUser.photoURL}
+                      alt={currentUser.displayName}
+                      referrerPolicy="no-referrer"
+                      className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-xs shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-full bg-[#0052CC] text-white font-display font-extrabold text-base flex items-center justify-center shrink-0">
+                      {(currentUser.displayName || currentUser.email || 'U')
+                        .charAt(0)
+                        .toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-display font-extrabold text-sm text-[#0A2259] truncate">
+                      {currentUser.displayName}
+                    </p>
+                    <p className="text-xs text-slate-600 truncate">{currentUser.email}</p>
+                    <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                      Verified Gmail Account
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void onLogout()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-bold text-slate-700 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Logout</span>
+                </button>
+              </div>
+
+              {/* Saved Delivery Details */}
+              <div className="rounded-xl border border-[#DCE6F5] bg-white p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-extrabold text-[#0A2259]">Saved Delivery Details</p>
+                  {onSaveProfile && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0052CC] hover:underline cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>{editingProfile ? 'Cancel' : 'Edit'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {editingProfile ? (
+                  <form onSubmit={handleSaveProfileSubmit} className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={profileName}
+                        onChange={(e) => setProfileName(e.target.value)}
+                        placeholder="Full Name"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-[#0A2259]"
+                      />
+                      <input
+                        type="tel"
+                        value={profilePhone}
+                        onChange={(e) => setProfilePhone(e.target.value)}
+                        placeholder="Phone Number"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-[#0A2259]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProfileArea('dhaka')}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          profileArea === 'dhaka'
+                            ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0052CC]'
+                            : 'border-slate-200 text-[#0A2259]'
+                        }`}
+                      >
+                        Inside Dhaka
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProfileArea('outside')}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                          profileArea === 'outside'
+                            ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0052CC]'
+                            : 'border-slate-200 text-[#0A2259]'
+                        }`}
+                      >
+                        Outside Dhaka
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={profileAddress}
+                      onChange={(e) => setProfileAddress(e.target.value)}
+                      placeholder="House, Road, Area, District..."
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-[#0A2259]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="px-4 py-1.5 rounded-lg bg-[#0052CC] hover:bg-[#0044BB] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      {savingProfile ? 'Saving...' : 'Save Details'}
+                    </button>
+                  </form>
+                ) : (
+                  <div className="text-xs text-slate-600 space-y-0.5">
+                    <p>
+                      <span className="text-slate-400">Phone:</span>{' '}
+                      <span className="font-semibold text-[#0A2259]">
+                        {currentUser.phone || 'Not added yet (auto-saved on first order)'}
+                      </span>
+                    </p>
+                    <p>
+                      <span className="text-slate-400">Address:</span>{' '}
+                      <span className="font-semibold text-[#0A2259]">
+                        {currentUser.address || 'Not added yet'}
+                      </span>
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Order History */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold text-[#0A2259]">
+                  My Orders ({orders.length})
+                </p>
+
+                {orders.length === 0 ? (
+                  <div className="text-center py-6 bg-[#F8FAFE] border border-[#DCE6F5] rounded-xl">
+                    <ShieldCheck className="w-9 h-9 text-[#0052CC] mx-auto mb-1.5 opacity-75" />
+                    <p className="font-display font-bold text-sm text-[#0A2259]">
+                      No orders placed yet
+                    </p>
+                    <p className="text-xs text-slate-500 mt-1 px-4">
+                      Once you complete a checkout, your order receipt and tracking status will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  orders.map((order) => (
+                    <div
+                      key={order.id}
+                      className="border border-[#DCE6F5] rounded-xl p-4 bg-[#F8FAFE] space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-display font-extrabold text-[#0A2259]">
+                          Order #{order.id}
+                        </span>
+                        <span className="text-slate-500">{order.createdAt}</span>
+                      </div>
+                      <p className="text-xs font-semibold text-emerald-700">{order.status}</p>
+                      <div className="text-xs text-slate-600 space-y-1">
+                        {order.items.map((item) => (
+                          <div
+                            key={`${item.productId}-${item.variant}`}
+                            className="flex justify-between"
+                          >
+                            <span>
+                              {item.name} ({item.variant}) × {item.quantity}
+                            </span>
+                            <span className="font-semibold tabular-nums">
+                              ৳{item.price * item.quantity}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="border-t border-slate-200 pt-2 flex justify-between text-xs font-extrabold text-[#0A2259]">
+                        <span>Total ({order.paymentMethod.toUpperCase()})</span>
+                        <span className="text-[#F97316] tabular-nums">৳{order.total}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -1073,7 +1478,7 @@ const INFO_CONTENT: Record<InfoModalTopic, { title: string; subtitle: string; bo
     subtitle: 'Karomi Group Storefront Terms',
     body: [
       'All prices are listed in Bangladeshi Taka (৳) inclusive of applicable retail taxes.',
-      'Promotional codes such as KAROMI10 apply to eligible cart items at checkout prior to order confirmation.',
+      'Active promotional codes apply to eligible cart items at checkout prior to order confirmation.',
     ],
   },
 };
@@ -1160,6 +1565,258 @@ export const InfoModal: React.FC<InfoModalProps> = ({
           >
             Close
           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/* 7. Website Newsletter Popup Modal                                          */
+/* -------------------------------------------------------------------------- */
+interface NewsletterPopupProps {
+  siteSettings: SiteSettings;
+  disabled?: boolean;
+  previewNonce?: number;
+  onSubscribe: (email: string) => void;
+}
+
+export const NewsletterPopup: React.FC<NewsletterPopupProps> = ({
+  siteSettings,
+  disabled = false,
+  previewNonce = 0,
+  onSubscribe,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [dismissedThisVisit, setDismissedThisVisit] = useState(false);
+  const [email, setEmail] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState('');
+
+  const popupVersion = siteSettings.popupVersion ?? 1;
+  const frequency = siteSettings.popupFrequency ?? 'every-visit';
+  const dismissKey = `karomi_popup_dismissed_v${popupVersion}`;
+
+  useEffect(() => {
+    setDismissedThisVisit(false);
+  }, [popupVersion]);
+
+  useEffect(() => {
+    if (previewNonce > 0) {
+      setSubmitted(false);
+      setError('');
+      setIsOpen(true);
+    }
+  }, [previewNonce]);
+
+  useEffect(() => {
+    if (disabled || siteSettings.popupEnabled === false) return;
+
+    if (frequency === 'once') {
+      let dismissed = false;
+      try {
+        dismissed = Boolean(window.localStorage.getItem(dismissKey));
+      } catch {
+        dismissed = false;
+      }
+      if (dismissed) return;
+    } else if (dismissedThisVisit) {
+      return;
+    }
+
+    const delayMs = Math.max(0, Math.min(30, siteSettings.popupDelaySeconds ?? 2)) * 1000;
+    const t = window.setTimeout(() => {
+      setIsOpen(true);
+    }, delayMs);
+
+    return () => window.clearTimeout(t);
+  }, [
+    disabled,
+    siteSettings.popupEnabled,
+    siteSettings.popupDelaySeconds,
+    frequency,
+    dismissedThisVisit,
+    dismissKey,
+  ]);
+
+  const handleDismiss = () => {
+    setIsOpen(false);
+    if (disabled) return;
+    setDismissedThisVisit(true);
+    if (frequency === 'once') {
+      try {
+        window.localStorage.setItem(dismissKey, 'true');
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    setError('');
+    setSubmitted(true);
+    onSubscribe(trimmed);
+    if (!disabled) {
+      setDismissedThisVisit(true);
+      if (frequency === 'once') {
+        try {
+          window.localStorage.setItem(dismissKey, 'true');
+        } catch {
+          // Ignore
+        }
+      }
+    }
+    window.setTimeout(() => {
+      setIsOpen(false);
+    }, 2400);
+  };
+
+  if (!isOpen) return null;
+  if (!disabled && siteSettings.popupEnabled === false) return null;
+
+  const backdropColor = siteSettings.popupBgColor || '#0A2259';
+  const cardColor = siteSettings.popupCardColor || '#70201A';
+  const imageFit = siteSettings.popupImageFit ?? 'contain';
+  const badgeText = siteSettings.popupDiscountBadge ?? '';
+  const headlineText = siteSettings.popupHeadline ?? '';
+  const subtitleText = siteSettings.popupSubtitle ?? '';
+  const ctaText = siteSettings.popupCtaLabel ?? 'SUBSCRIBE';
+  const footerText = siteSettings.popupFooterText ?? '';
+  const bannerImg = siteSettings.popupImage || '';
+  const hasOverlayText = Boolean(badgeText.trim() || headlineText.trim());
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm overflow-y-auto"
+      style={{ backgroundColor: `${backdropColor}CC` }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Newsletter Subscription"
+    >
+      <div
+        className="rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden animate-fade-slide relative border border-white/20 my-auto"
+        style={{ backgroundColor: cardColor }}
+      >
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Close popup"
+          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#0A2259] flex items-center justify-center transition-colors z-30 cursor-pointer shadow-md"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        {/* Top Image Banner (only rendered when configured) */}
+        {bannerImg ? (
+          <div
+            className={`relative w-full overflow-hidden ${
+              imageFit === 'cover' ? 'h-[220px] sm:h-[260px] bg-slate-900' : 'bg-white'
+            }`}
+          >
+            <img
+              src={bannerImg}
+              alt="Newsletter Banner"
+              referrerPolicy="no-referrer"
+              className={
+                imageFit === 'cover'
+                  ? 'w-full h-full object-cover object-center'
+                  : 'w-full h-auto max-h-[300px] object-contain mx-auto block'
+              }
+            />
+            {hasOverlayText && (
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex items-end p-4 sm:p-5 pointer-events-none">
+                <div>
+                  {badgeText.trim() && (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FACC15] text-[#0A2259] text-[10px] font-extrabold tracking-wider uppercase mb-1">
+                      {badgeText}
+                    </span>
+                  )}
+                  {headlineText.trim() && (
+                    <h2 className="font-display font-black text-xl sm:text-2xl text-white tracking-wide uppercase drop-shadow-md leading-tight">
+                      {headlineText}
+                    </h2>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          hasOverlayText && (
+            <div className="px-5 pt-6 pb-2 pr-12">
+              {badgeText.trim() && (
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FACC15] text-[#0A2259] text-[10px] font-extrabold tracking-wider uppercase mb-1.5">
+                  {badgeText}
+                </span>
+              )}
+              {headlineText.trim() && (
+                <h2 className="font-display font-black text-xl sm:text-2xl text-white tracking-wide uppercase leading-tight">
+                  {headlineText}
+                </h2>
+              )}
+            </div>
+          )
+        )}
+
+        {/* Bottom Form Container */}
+        <div className="p-5 sm:p-6 space-y-3.5" style={{ backgroundColor: cardColor }}>
+          {subtitleText.trim() && (
+            <p className="text-xs sm:text-sm font-bold text-white text-center leading-snug">
+              {subtitleText}
+            </p>
+          )}
+
+          {submitted ? (
+            <div className="bg-emerald-950/80 border border-emerald-400/50 rounded-xl p-4 text-center space-y-1.5">
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+              <p className="font-display font-extrabold text-sm text-white">
+                You're Subscribed Successfully!
+              </p>
+              <p className="text-xs text-emerald-200">
+                Check your inbox for your welcome voucher code.
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-8">
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder="ENTER YOUR EMAIL ID"
+                    className="w-full px-3.5 py-2.5 sm:py-3 rounded-xl bg-white text-xs sm:text-sm font-semibold text-[#0A2259] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <button
+                    type="submit"
+                    className="w-full h-full py-2.5 sm:py-3 px-4 rounded-xl bg-[#FACC15] hover:bg-[#FDE047] text-[#0A2259] text-xs sm:text-sm font-extrabold transition-all shadow-md cursor-pointer whitespace-nowrap"
+                  >
+                    {ctaText || 'SUBSCRIBE'}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <p className="text-[11px] font-semibold text-amber-300 text-center">{error}</p>
+              )}
+            </form>
+          )}
+
+          {footerText.trim() && (
+            <p className="text-[10px] sm:text-[11px] font-bold text-white/80 text-center uppercase tracking-wider">
+              {footerText}
+            </p>
+          )}
         </div>
       </div>
     </div>

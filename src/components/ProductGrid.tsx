@@ -1,10 +1,11 @@
 import React from 'react';
-import { ArrowRight, Heart, ShoppingCart, Star, RotateCcw } from 'lucide-react';
+import { ArrowRight, Heart, Package, ShoppingCart, Star, RotateCcw } from 'lucide-react';
 import { BrandInfo, BrandId, Product } from '../data/catalog';
 
 interface ProductGridProps {
   brands: BrandInfo[];
   products: Product[];
+  totalCatalogCount?: number;
   selectedBrand: BrandId | 'all';
   showAllProducts: boolean;
   searchQuery: string;
@@ -20,6 +21,7 @@ interface ProductGridProps {
 export const ProductGrid: React.FC<ProductGridProps> = ({
   brands,
   products,
+  totalCatalogCount,
   selectedBrand,
   showAllProducts,
   searchQuery,
@@ -134,24 +136,35 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 
       {/* Product Grid: 3-column mobile matching mockup, 6-column xl desktop */}
       {products.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center">
-          <p className="font-display font-bold text-base sm:text-lg text-[#0A2259]">
-            No products matched your current filter
-          </p>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Try clearing your search or switching back to all Karomi brands.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              onClearSearch();
-              onSelectBrand('all');
-            }}
-            className="mt-4 px-5 py-2 rounded-lg bg-[#0052CC] text-white text-xs sm:text-sm font-semibold hover:bg-[#0044BB] transition-colors cursor-pointer"
-          >
-            Reset Filters
-          </button>
-        </div>
+        totalCatalogCount === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center">
+            <p className="font-display font-bold text-base sm:text-lg text-[#0A2259]">
+              No products added yet
+            </p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Products added in the Admin Panel will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center">
+            <p className="font-display font-bold text-base sm:text-lg text-[#0A2259]">
+              No products matched your current filter
+            </p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Try clearing your search or switching back to all Karomi brands.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onClearSearch();
+                onSelectBrand('all');
+              }}
+              className="mt-4 px-5 py-2 rounded-lg bg-[#0052CC] text-white text-xs sm:text-sm font-semibold hover:bg-[#0044BB] transition-colors cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        )
       ) : (
         <div className="grid grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 lg:gap-3.5">
           {products.map((product) => {
@@ -191,13 +204,17 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                     onClick={() => onQuickView(product)}
                     className="w-full h-full flex items-center justify-center p-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0052CC]"
                   >
-                    <img
-                      src={product.image}
-                      alt={product.name}
-                      referrerPolicy="no-referrer"
-                      loading="lazy"
-                      className="w-full h-full object-contain"
-                    />
+                    {product.image ? (
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <Package className="w-8 h-8 text-slate-300" />
+                    )}
                   </button>
                 </div>
 
