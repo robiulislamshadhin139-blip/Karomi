@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrandId } from '../data/catalog';
+import { sanitizeImageUrl } from '../utils/urlSecurity';
 
 interface KaromiLogoProps {
   variant?: 'header' | 'footer';
@@ -14,9 +15,10 @@ export const KaromiLogo: React.FC<KaromiLogoProps> = ({
   src = '/assets/karomi/logo-karomi.png',
   alt = 'Karomi Group',
 }) => {
+  const safeSrc = sanitizeImageUrl(src, '/assets/karomi/logo-karomi.png');
   const img = (
     <img
-      src={src || '/assets/karomi/logo-karomi.png'}
+      src={safeSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       decoding="async"

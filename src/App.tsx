@@ -24,11 +24,13 @@ import {
   SectionVisibility,
   SiteSettings,
 } from './data/catalog';
+import { isDeliveryProfileComplete } from './data/bdLocations';
 import {
   auth,
   signInWithGoogle,
   logoutFirebaseUser,
   testFirestoreConnection,
+  clearAdminBearerToken,
 } from './lib/firebase';
 import {
   FirebaseSyncState,
@@ -49,6 +51,7 @@ import {
   saveCustomerProfileDetails,
 } from './lib/firestoreSync';
 import { deleteCloudinaryImagesByUrls } from './utils/cloudinary';
+import { stripDangerousKeys } from './utils/urlSecurity';
 import { Header, InfoModalTopic } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { BrandsStrip } from './components/BrandsStrip';
@@ -103,11 +106,7 @@ function writeStorage<T>(key: string, value: T): void {
 
 function getPageFromHash(brandsList: BrandInfo[]): PageId {
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase().trim();
-  if (hash === 'admin') {
-    const user = auth.currentUser;
-    const allowed = user && ['taslimaakter2904@gmail.com', 'robiulshadhin139@gmail.com'].includes((user.email || '').toLowerCase().trim());
-    return allowed ? 'admin' : 'home';
-  }
+  if (hash === 'admin') return 'home';
   if (hash === 'promo' || hash === 'offers' || hash === 'promo-page') return 'promo-page';
   const matched = brandsList.find((b) => b.slug === hash || b.id === hash);
   return matched ? matched.id : 'home';
@@ -273,6 +272,7 @@ export default function App() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [accountEditOnOpen, setAccountEditOnOpen] = useState(false);
   const [infoTopic, setInfoTopic] = useState<InfoModalTopic | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>('home');
@@ -283,10 +283,26 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [adminLoginOpen, setAdminLoginOpen] = useState(false);
+  const [adminVerified, setAdminVerified] = useState<boolean>(false);
+  const [adminVerifiedEmail, setAdminVerifiedEmail] = useState<string>('');
   const [firebaseSyncState, setFirebaseSyncState] = useState<FirebaseSyncState>('connecting');
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
 
+  const adminVerifiedRef = useRef(adminVerified);
+  adminVerifiedRef.current = adminVerified;
+  const adminUsedPrimaryAuthRef = useRef(false);
   const loginToastRef = useRef(false);
+
+  const lockAdminSession = useCallback(() => {
+    adminVerifiedRef.current = false;
+    clearAdminBearerToken();
+    setAdminVerified(false);
+    setAdminVerifiedEmail('');
+    if (adminUsedPrimaryAuthRef.current) {
+      adminUsedPrimaryAuthRef.current = false;
+      void logoutFirebaseUser().catch(() => {});
+    }
+  }, []);
   const firebaseSeededRef = useRef(false);
   const configSyncTimerRef = useRef<number | null>(null);
   const latestConfigRef = useRef<StorefrontConfigDoc>({
@@ -318,6 +334,10 @@ export default function App() {
       if (!active) return;
       if (!fbUser) {
         setCurrentUser(null);
+        adminVerifiedRef.current = false;
+        setAdminVerified(false);
+        setAdminVerifiedEmail('');
+        setActivePage((prev) => (prev === 'admin' ? 'home' : prev));
         return;
       }
       const profile = await syncCustomerLoginToFirebase({
@@ -471,7 +491,8 @@ export default function App() {
 
   // Live orders & newsletter subscribers sync (all orders in Admin, or user-scoped orders when signed in)
   useEffect(() => {
-    if (activePage !== 'admin' && !currentUser) return;
+    const isAdminActive = activePage === 'admin' && adminVerified;
+    if (!isAdminActive && !currentUser) return;
     let active = true;
 
     const handleScopedError = (msg: string) => {
@@ -481,7 +502,7 @@ export default function App() {
     };
 
     const unsubOrders =
-      activePage === 'admin'
+      isAdminActive
         ? subscribeOrders((remoteOrders) => {
             if (!active) return;
             if (remoteOrders.length > 0 || firebaseSeededRef.current) {
@@ -509,7 +530,7 @@ export default function App() {
         : () => {};
 
     const unsubSubscribers =
-      activePage === 'admin'
+      isAdminActive
         ? subscribeSubscribers((remoteSubs) => {
             if (!active) return;
             if (remoteSubs.length > 0 || firebaseSeededRef.current) {
@@ -523,22 +544,44 @@ export default function App() {
       unsubOrders();
       unsubSubscribers();
     };
-  }, [activePage, currentUser]);
+  }, [activePage, adminVerified, currentUser]);
 
-  // Sync browser hash navigation (Back / Forward)
+  // Prompt Admin Email/Password login if user opens #/admin directly on load
+  useEffect(() => {
+    const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase().trim();
+    if (hash === 'admin') {
+      setAdminLoginOpen(true);
+    }
+  }, []);
+
+  // Sync browser hash navigation (Back / Forward) and lock admin whenever leaving #/admin
   useEffect(() => {
     const onHashChange = () => {
+      const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase().trim();
+      if (hash === 'admin' && !adminVerifiedRef.current) {
+        setActivePage('home');
+        setAdminLoginOpen(true);
+        return;
+      }
+      if (hash === 'admin' && adminVerifiedRef.current) {
+        setActivePage('admin');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+      if (adminVerifiedRef.current) {
+        lockAdminSession();
+      }
       const next = getPageFromHash(brands);
       setActivePage(next);
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [brands]);
+  }, [brands, lockAdminSession]);
 
   // Update browser tab title per page
   useEffect(() => {
-    if (activePage === 'admin') {
+    if (activePage === 'admin' && adminVerified) {
       document.title = `Admin Control Center — ${siteSettings.storeName}`;
     } else if (activePage === 'home') {
       document.title = `${siteSettings.storeName} — One Brand, Many Solutions`;
@@ -643,17 +686,26 @@ export default function App() {
 
   const navigateToPage = useCallback(
     (page: PageId, scrollTargetId?: string) => {
+      if (page === 'admin' && !adminVerifiedRef.current) {
+        setAdminLoginOpen(true);
+        return;
+      }
+
+      if (page !== 'admin' && adminVerifiedRef.current) {
+        lockAdminSession();
+      }
+
+      const targetHash = getHashForPage(page, brands);
+      if (window.location.hash !== targetHash) {
+        window.location.hash = targetHash;
+      }
+
       setActivePage(page);
       setSelectedBrand('all');
       if (page === 'home') {
         setMobileTab('home');
       } else if (page !== 'admin') {
         setMobileTab('categories');
-      }
-
-      const targetHash = getHashForPage(page, brands);
-      if (window.location.hash !== targetHash) {
-        window.location.hash = targetHash;
       }
 
       if (scrollTargetId) {
@@ -665,7 +717,7 @@ export default function App() {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
     },
-    [brands]
+    [brands, lockAdminSession]
   );
 
   const visibleProducts = useMemo(() => {
@@ -795,6 +847,10 @@ export default function App() {
     try {
       await logoutFirebaseUser();
       setCurrentUser(null);
+      adminVerifiedRef.current = false;
+      setAdminVerified(false);
+      setAdminVerifiedEmail('');
+      setActivePage((prev) => (prev === 'admin' ? 'home' : prev));
       showToast('Signed out of your account');
     } catch {
       showToast('Could not sign out right now');
@@ -807,11 +863,16 @@ export default function App() {
     async (patch: {
       displayName: string;
       phone: string;
+      province: string;
+      city: string;
+      zone: string;
+      landmark: string;
+      deliveryLabel: 'OFFICE' | 'HOME';
       address: string;
       area: 'dhaka' | 'outside';
     }) => {
       if (!currentUser) return;
-      const updated = await saveCustomerProfileDetails(currentUser.uid, patch);
+      const updated = await saveCustomerProfileDetails(currentUser.uid, patch, currentUser.email);
       if (updated) {
         setCurrentUser(updated);
         showToast('Delivery details saved to your account');
@@ -825,10 +886,23 @@ export default function App() {
       setCheckoutOpen(true);
       return;
     }
+    if (!isDeliveryProfileComplete(currentUser)) {
+      setCheckoutOpen(false);
+      setAccountEditOnOpen(true);
+      setAccountOpen(true);
+      showToast('Please update and save all required (*) delivery details before placing an order');
+      return;
+    }
     const enrichedOrder: OrderRecord = {
       ...order,
       userId: currentUser.uid,
       customerEmail: currentUser.email,
+      province: order.province || currentUser.province,
+      city: order.city || currentUser.city,
+      zone: order.zone || currentUser.zone,
+      landmark: order.landmark ?? currentUser.landmark,
+      deliveryLabel: order.deliveryLabel || currentUser.deliveryLabel,
+      status: 'Pending',
     };
     setOrders((prev) => [enrichedOrder, ...prev]);
     setCart([]);
@@ -836,16 +910,6 @@ export default function App() {
     createOrderInFirebase(enrichedOrder).catch(() => {
       // Local backup saved in storage if offline
     });
-    saveCustomerProfileDetails(currentUser.uid, {
-      displayName: enrichedOrder.customerName,
-      phone: enrichedOrder.phone,
-      address: enrichedOrder.address,
-      area: enrichedOrder.area,
-    })
-      .then((updated) => {
-        if (updated) setCurrentUser(updated);
-      })
-      .catch(() => {});
   };
 
   const handleSubscribeEmail = (email: string) => {
@@ -932,8 +996,9 @@ export default function App() {
       .catch(() => {});
   };
 
-  const handleImportAll = (payload: Record<string, unknown>): boolean => {
+  const handleImportAll = (rawPayload: Record<string, unknown>): boolean => {
     try {
+      const payload = stripDangerousKeys(rawPayload);
       const prevProducts = latestProductsRef.current;
       const prevUrls = [
         ...prevProducts.map((p) => p.image),
@@ -1005,9 +1070,11 @@ export default function App() {
     }
   };
 
+  const isAdminPanelOpen = activePage === 'admin' && adminVerified;
+
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#F6F9FE] text-[#0A2259]">
-      {activePage !== 'admin' && (
+      {!isAdminPanelOpen && (
         <Header
           brands={brands}
           siteSettings={siteSettings}
@@ -1040,11 +1107,12 @@ export default function App() {
           onSelectProduct={(p) => setQuickViewProduct(p)}
           allProducts={products}
           currentUser={currentUser}
+          adminVerified={adminVerified}
         />
       )}
 
       <main className="flex-1">
-        {activePage === 'admin' ? (
+        {isAdminPanelOpen ? (
           <AdminPanel
             products={products}
             brands={brands}
@@ -1092,13 +1160,21 @@ export default function App() {
               }
               navigateToPage('home');
             }}
+            onLockAdmin={() => {
+              if (configSyncTimerRef.current !== null) {
+                scheduleStorefrontSync({}, true);
+              }
+              navigateToPage('home');
+              showToast('Admin Panel locked');
+            }}
+            adminEmail={adminVerifiedEmail || currentUser?.email}
             onPreviewPopup={(draftSettings) => {
               setPreviewPopupSettings(draftSettings || null);
               setPopupPreviewNonce((n) => n + 1);
             }}
             onNotify={showToast}
           />
-        ) : activePage === 'home' ? (
+        ) : activePage === 'home' || activePage === 'admin' ? (
           <>
             {sectionVisibility.hero && (
               <HeroSection hero={heroConfig} onExploreBrand={handleExploreFromHero} />
@@ -1190,7 +1266,7 @@ export default function App() {
         )}
       </main>
 
-      {activePage !== 'admin' && (
+      {!isAdminPanelOpen && (
         <>
           <Footer
             brands={brands}
@@ -1269,6 +1345,11 @@ export default function App() {
         authLoading={authLoading}
         authError={authError}
         onGoogleLogin={handleGoogleLogin}
+        onOpenDeliveryProfile={() => {
+          setCheckoutOpen(false);
+          setAccountEditOnOpen(true);
+          setAccountOpen(true);
+        }}
         onClose={() => setCheckoutOpen(false)}
         onPlaceOrder={handlePlaceOrder}
       />
@@ -1292,10 +1373,14 @@ export default function App() {
         authLoading={authLoading}
         authError={authError}
         siteSettings={siteSettings}
+        startInEditProfile={accountEditOnOpen}
         onGoogleLogin={handleGoogleLogin}
         onLogout={handleLogout}
         onSaveProfile={handleSaveProfile}
-        onClose={() => setAccountOpen(false)}
+        onClose={() => {
+          setAccountOpen(false);
+          setAccountEditOnOpen(false);
+        }}
       />
 
       <InfoModal
@@ -1305,8 +1390,8 @@ export default function App() {
       />
 
       <NewsletterPopup
-        siteSettings={activePage === 'admin' && previewPopupSettings ? previewPopupSettings : siteSettings}
-        disabled={activePage === 'admin'}
+        siteSettings={isAdminPanelOpen && previewPopupSettings ? previewPopupSettings : siteSettings}
+        disabled={isAdminPanelOpen}
         previewNonce={popupPreviewNonce}
         onSubscribe={handleSubscribeEmail}
       />
@@ -1314,9 +1399,27 @@ export default function App() {
       <AdminLoginModal
         isOpen={adminLoginOpen}
         siteSettings={siteSettings}
-        onClose={() => setAdminLoginOpen(false)}
-        onSuccess={() => {
-          navigateToPage('admin');
+        defaultEmail={adminVerifiedEmail}
+        onClose={() => {
+          setAdminLoginOpen(false);
+          if (
+            window.location.hash.replace(/^#\/?/, '').toLowerCase().trim() === 'admin' &&
+            !adminVerifiedRef.current
+          ) {
+            window.location.hash = '#/';
+          }
+        }}
+        onSuccess={({ email: verifiedEmail, usedPrimaryAuth }) => {
+          adminUsedPrimaryAuthRef.current = usedPrimaryAuth;
+          adminVerifiedRef.current = true;
+          setAdminLoginOpen(false);
+          setAdminVerified(true);
+          setAdminVerifiedEmail(verifiedEmail);
+          setActivePage('admin');
+          if (window.location.hash !== '#/admin') {
+            window.location.hash = '#/admin';
+          }
+          window.scrollTo({ top: 0, behavior: 'auto' });
           showToast('Successfully signed in to Admin Panel');
         }}
       />

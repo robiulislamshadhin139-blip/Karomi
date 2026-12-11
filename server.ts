@@ -4,6 +4,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  checkRateLimit,
+  getClientIp,
+  requireAdminRequest,
+  validateDestroyPublicIds,
+  validateUploadPayload,
+} from './api/cloudinary/_auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,6 +18,16 @@ const __dirname = path.dirname(__filename);
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
 
   app.use(express.json({ limit: '10mb' }));
 
@@ -33,6 +50,18 @@ async function startServer() {
   });
 
   app.post('/api/cloudinary/upload', async (req, res) => {
+    const ip = getClientIp(req.headers, req.ip);
+    if (!checkRateLimit(`upload:${ip}`, 40, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many upload requests. Please wait a minute.' });
+      return;
+    }
+
+    const authCheck = await requireAdminRequest(req.headers);
+    if (authCheck.ok === false) {
+      res.status(authCheck.status).json({ error: authCheck.error });
+      return;
+    }
+
     const cloudName =
       process.env.CLOUDINARY_CLOUD_NAME || process.env.VITE_CLOUDINARY_CLOUD_NAME || '';
     const apiKey = process.env.CLOUDINARY_API_KEY || '';
@@ -51,30 +80,19 @@ async function startServer() {
 
     try {
       const body = req.body as Record<string, unknown> | undefined;
-      const image = typeof body?.image === 'string' ? body.image.trim() : '';
-      const requestedFolder =
-        typeof body?.folder === 'string' ? body.folder.trim() : defaultFolder;
-      const cleanFolder =
-        requestedFolder.replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\/+|\/+$/g, '') ||
-        defaultFolder;
-
-      if (!image || (!image.startsWith('data:image/') && !image.startsWith('https://'))) {
-        res.status(400).json({ error: 'Invalid image payload.' });
-        return;
-      }
-
-      if (image.length > 8 * 1024 * 1024) {
-        res.status(413).json({ error: 'Image is too large. Please choose a smaller file.' });
+      const validation = validateUploadPayload(body, defaultFolder);
+      if (validation.ok === false) {
+        res.status(validation.status).json({ error: validation.error });
         return;
       }
 
       const params = new URLSearchParams();
-      params.append('file', image);
-      params.append('folder', cleanFolder);
+      params.append('file', validation.image);
+      params.append('folder', validation.folder);
 
       if (apiKey && apiSecret) {
         const timestamp = Math.floor(Date.now() / 1000);
-        const signString = `folder=${cleanFolder}&timestamp=${timestamp}${apiSecret}`;
+        const signString = `folder=${validation.folder}&timestamp=${timestamp}${apiSecret}`;
         const signature = crypto.createHash('sha1').update(signString).digest('hex');
 
         params.append('api_key', apiKey);
@@ -125,6 +143,18 @@ async function startServer() {
   });
 
   app.post('/api/cloudinary/destroy', async (req, res) => {
+    const ip = getClientIp(req.headers, req.ip);
+    if (!checkRateLimit(`destroy:${ip}`, 40, 60 * 1000)) {
+      res.status(429).json({ error: 'Too many delete requests. Please wait a minute.' });
+      return;
+    }
+
+    const authCheck = await requireAdminRequest(req.headers);
+    if (authCheck.ok === false) {
+      res.status(authCheck.status).json({ error: authCheck.error });
+      return;
+    }
+
     const cloudName =
       process.env.CLOUDINARY_CLOUD_NAME || process.env.VITE_CLOUDINARY_CLOUD_NAME || '';
     const apiKey = process.env.CLOUDINARY_API_KEY || '';
@@ -141,24 +171,7 @@ async function startServer() {
 
     try {
       const body = req.body as Record<string, unknown> | undefined;
-      const rawIds: string[] = [];
-
-      if (typeof body?.publicId === 'string' && body.publicId.trim()) {
-        rawIds.push(body.publicId.trim());
-      }
-      if (Array.isArray(body?.publicIds)) {
-        for (const item of body.publicIds) {
-          if (typeof item === 'string' && item.trim()) rawIds.push(item.trim());
-        }
-      }
-
-      const uniqueIds = Array.from(
-        new Set(
-          rawIds
-            .map((id) => id.replace(/^\/+|\/+$/g, ''))
-            .filter((id) => /^[a-zA-Z0-9/_-]+$/.test(id))
-        )
-      ).slice(0, 50);
+      const uniqueIds = validateDestroyPublicIds(body);
 
       if (uniqueIds.length === 0) {
         res.status(200).json({ deleted: [] });

@@ -1,3 +1,5 @@
+import { getAdminBearerToken } from '../lib/firebase';
+
 export interface ImageUploadResult {
   url: string;
   storage: 'cloudinary' | 'local';
@@ -69,22 +71,9 @@ export async function compressImageToDataUrl(
   file: File,
   maxDim = 680
 ): Promise<{ dataUrl: string; bytes: number; width: number; height: number }> {
-  // Keep lightweight SVGs untouched
-  if (file.type === 'image/svg+xml') {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Failed to read SVG'));
-      reader.onload = () => {
-        const dataUrl = String(reader.result || '');
-        resolve({
-          dataUrl,
-          bytes: estimateDataUrlBytes(dataUrl),
-          width: 0,
-          height: 0,
-        });
-      };
-      reader.readAsDataURL(file);
-    });
+  const allowedRasterTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
+  if (file.type && !allowedRasterTypes.has(file.type.toLowerCase())) {
+    throw new Error('Please upload a JPEG, PNG, WebP, or GIF image file.');
   }
 
   return new Promise((resolve, reject) => {
@@ -216,9 +205,14 @@ export async function uploadStoreImage(
 
   // 2. Server-side signed upload proxy (/api/cloudinary/upload — Express & Vercel Serverless)
   try {
+    const token = await getAdminBearerToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
     const res = await fetch('/api/cloudinary/upload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ image: optimized.dataUrl, folder }),
     });
     if (res.ok) {
@@ -337,9 +331,14 @@ export async function deleteCloudinaryImagesByUrls(
   if (toDeleteIds.length === 0) return;
 
   try {
+    const token = await getAdminBearerToken();
+    if (!token) return;
     await fetch('/api/cloudinary/destroy', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify({ publicIds: toDeleteIds }),
       keepalive: true,
     });

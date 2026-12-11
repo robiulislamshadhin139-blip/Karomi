@@ -120,6 +120,11 @@ function mapOrderDoc(id: string, raw: OrderRecord & { createdAtMs?: number }): O
     createdAt: raw.createdAt,
     customerName: raw.customerName,
     phone: raw.phone,
+    province: raw.province,
+    city: raw.city,
+    zone: raw.zone,
+    landmark: raw.landmark,
+    deliveryLabel: raw.deliveryLabel,
     address: raw.address,
     area: raw.area,
     paymentMethod: raw.paymentMethod,
@@ -373,6 +378,11 @@ export async function syncCustomerLoginToFirebase(authUser: {
     displayName: authUser.displayName || localPrev.displayName || authUser.email.split('@')[0] || 'Karomi Customer',
     photoURL: authUser.photoURL || localPrev.photoURL || '',
     phone: localPrev.phone || '',
+    province: localPrev.province || '',
+    city: localPrev.city || '',
+    zone: localPrev.zone || '',
+    landmark: localPrev.landmark || '',
+    deliveryLabel: localPrev.deliveryLabel,
     address: localPrev.address || '',
     area: localPrev.area || 'dhaka',
     createdAtMs: localPrev.createdAtMs || now,
@@ -387,9 +397,14 @@ export async function syncCustomerLoginToFirebase(authUser: {
     const merged: CustomerProfile = {
       uid: authUser.uid,
       email: authUser.email || existing.email || baseProfile.email,
-      displayName: authUser.displayName || existing.displayName || baseProfile.displayName,
+      displayName: existing.displayName || authUser.displayName || baseProfile.displayName,
       photoURL: authUser.photoURL || existing.photoURL || '',
       phone: existing.phone || baseProfile.phone || '',
+      province: existing.province || baseProfile.province || '',
+      city: existing.city || baseProfile.city || '',
+      zone: existing.zone || baseProfile.zone || '',
+      landmark: existing.landmark || baseProfile.landmark || '',
+      deliveryLabel: existing.deliveryLabel || baseProfile.deliveryLabel,
       address: existing.address || baseProfile.address || '',
       area: existing.area || baseProfile.area || 'dhaka',
       createdAtMs: existing.createdAtMs || baseProfile.createdAtMs || now,
@@ -408,16 +423,28 @@ export async function syncCustomerLoginToFirebase(authUser: {
 
 export async function saveCustomerProfileDetails(
   uid: string,
-  patch: Partial<Pick<CustomerProfile, 'displayName' | 'phone' | 'address' | 'area'>>
+  patch: Partial<
+    Pick<
+      CustomerProfile,
+      'displayName' | 'phone' | 'province' | 'city' | 'zone' | 'landmark' | 'deliveryLabel' | 'address' | 'area'
+    >
+  >,
+  fallbackEmail?: string
 ): Promise<CustomerProfile | null> {
   const existing = readLocalProfile(uid);
-  if (!existing.uid && !existing.email) return null;
+  const resolvedEmail = existing.email || fallbackEmail || '';
+  if (!existing.uid && !resolvedEmail && !patch.displayName) return null;
   const updated: CustomerProfile = {
     uid,
-    email: existing.email || '',
+    email: resolvedEmail,
     displayName: patch.displayName ?? existing.displayName ?? '',
     photoURL: existing.photoURL || '',
     phone: patch.phone ?? existing.phone ?? '',
+    province: patch.province ?? existing.province ?? '',
+    city: patch.city ?? existing.city ?? '',
+    zone: patch.zone ?? existing.zone ?? '',
+    landmark: patch.landmark ?? existing.landmark ?? '',
+    deliveryLabel: patch.deliveryLabel ?? existing.deliveryLabel,
     address: patch.address ?? existing.address ?? '',
     area: patch.area ?? existing.area ?? 'dhaka',
     createdAtMs: existing.createdAtMs,
@@ -426,7 +453,16 @@ export async function saveCustomerProfileDetails(
   writeLocalProfile(updated);
 
   try {
-    await setDoc(doc(db, USERS_COL, uid), stripUndefined(patch), { merge: true });
+    await setDoc(
+      doc(db, USERS_COL, uid),
+      stripUndefined({
+        ...patch,
+        uid,
+        ...(updated.email ? { email: updated.email } : {}),
+        lastLoginAtMs: updated.lastLoginAtMs,
+      }),
+      { merge: true }
+    );
   } catch (error) {
     logFirestoreError(error, OperationType.UPDATE, `${USERS_COL}/${uid}`);
   }

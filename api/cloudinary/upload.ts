@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
+import {
+  checkRateLimit,
+  getClientIp,
+  requireAdminRequest,
+  validateUploadPayload,
+} from './_auth';
 
 interface ApiRequest {
   method?: string;
+  headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
 
@@ -15,6 +22,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const ip = getClientIp(req.headers);
+  if (!checkRateLimit(`upload:${ip}`, 40, 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many upload requests. Please wait a minute.' });
+  }
+
+  const authCheck = await requireAdminRequest(req.headers);
+  if (authCheck.ok === false) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
   }
 
   const cloudName =
@@ -35,30 +52,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   try {
     const rawBody =
       typeof req.body === 'string' ? JSON.parse(req.body) : (req.body as Record<string, unknown>);
-    const image = typeof rawBody?.image === 'string' ? rawBody.image.trim() : '';
-    const requestedFolder =
-      typeof rawBody?.folder === 'string' ? rawBody.folder.trim() : defaultFolder;
-    const cleanFolder =
-      requestedFolder.replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\/+|\/+$/g, '') || defaultFolder;
-
-    if (
-      !image ||
-      (!image.startsWith('data:image/') && !image.startsWith('https://'))
-    ) {
-      return res.status(400).json({ error: 'Invalid image payload.' });
-    }
-
-    if (image.length > 8 * 1024 * 1024) {
-      return res.status(413).json({ error: 'Image is too large. Please choose a smaller file.' });
+    const validation = validateUploadPayload(rawBody, defaultFolder);
+    if (validation.ok === false) {
+      return res.status(validation.status).json({ error: validation.error });
     }
 
     const params = new URLSearchParams();
-    params.append('file', image);
-    params.append('folder', cleanFolder);
+    params.append('file', validation.image);
+    params.append('folder', validation.folder);
 
     if (apiKey && apiSecret) {
       const timestamp = Math.floor(Date.now() / 1000);
-      const signString = `folder=${cleanFolder}&timestamp=${timestamp}${apiSecret}`;
+      const signString = `folder=${validation.folder}&timestamp=${timestamp}${apiSecret}`;
       const signature = crypto.createHash('sha1').update(signString).digest('hex');
 
       params.append('api_key', apiKey);

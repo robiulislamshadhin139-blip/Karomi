@@ -18,6 +18,12 @@ import {
   Loader2,
   Mail,
   Pencil,
+  User,
+  Briefcase,
+  Home,
+  MapPin,
+  AlertTriangle,
+  Clock,
 } from 'lucide-react';
 import {
   Product,
@@ -29,8 +35,63 @@ import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_PROMO_CODES,
 } from '../data/catalog';
+import {
+  PROVINCE_NAMES,
+  getCitiesForProvince,
+  getZonesForCity,
+  deriveShippingArea,
+  getMissingDeliveryFields,
+  isDeliveryProfileComplete,
+} from '../data/bdLocations';
 import { InfoModalTopic } from './Header';
 import { KaromiLogo } from './KaromiLogo';
+
+function getOrderStatusMeta(status: string): {
+  label: string;
+  badgeClass: string;
+  stepIndex: number;
+  isCancelled: boolean;
+} {
+  const normalized = (status || 'Pending').toLowerCase();
+  if (normalized.includes('cancel')) {
+    return {
+      label: status || 'Cancelled',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      stepIndex: -1,
+      isCancelled: true,
+    };
+  }
+  if (normalized.includes('deliver')) {
+    return {
+      label: status,
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      stepIndex: 3,
+      isCancelled: false,
+    };
+  }
+  if (normalized.includes('ship') || normalized.includes('out for')) {
+    return {
+      label: status,
+      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      stepIndex: 2,
+      isCancelled: false,
+    };
+  }
+  if (normalized.includes('confirm') || normalized.includes('prepar')) {
+    return {
+      label: status,
+      badgeClass: 'bg-sky-50 text-[#0052CC] border-sky-200',
+      stepIndex: 1,
+      isCancelled: false,
+    };
+  }
+  return {
+    label: status || 'Pending',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    stepIndex: 0,
+    isCancelled: false,
+  };
+}
 
 const GoogleSignInButton: React.FC<{
   loading?: boolean;
@@ -570,6 +631,7 @@ interface CheckoutModalProps {
   authLoading?: boolean;
   authError?: string | null;
   onGoogleLogin: () => Promise<void>;
+  onOpenDeliveryProfile?: () => void;
   onClose: () => void;
   onPlaceOrder: (order: OrderRecord) => void;
 }
@@ -585,13 +647,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   authLoading = false,
   authError = null,
   onGoogleLogin,
+  onOpenDeliveryProfile,
   onClose,
   onPlaceOrder,
 }) => {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [area, setArea] = useState<'dhaka' | 'outside'>('dhaka');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bkash' | 'card'>('cod');
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
@@ -602,15 +661,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setError('');
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    if (isOpen && currentUser && !confirmedOrder) {
-      setName((prev) => prev || currentUser.displayName || '');
-      setPhone((prev) => prev || currentUser.phone || '');
-      setAddress((prev) => prev || currentUser.address || '');
-      if (currentUser.area) setArea(currentUser.area);
-    }
-  }, [isOpen, currentUser, confirmedOrder]);
 
   if (!isOpen) return null;
 
@@ -630,10 +680,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const discount = activePromo ? Math.round(subtotal * (activePromo.discountPercent / 100)) : 0;
   const afterDiscount = Math.max(0, subtotal - discount);
   const freeThreshold = siteSettings.freeShippingThreshold;
+
+  const profileComplete = isDeliveryProfileComplete(currentUser);
+  const missingFields = getMissingDeliveryFields(currentUser);
+  const derivedArea: 'dhaka' | 'outside' = currentUser
+    ? deriveShippingArea(currentUser.province, currentUser.city)
+    : 'dhaka';
+
   const shipping =
     afterDiscount >= freeThreshold
       ? 0
-      : area === 'dhaka'
+      : derivedArea === 'dhaka'
       ? siteSettings.dhakaShippingFee
       : siteSettings.outsideDhakaShippingFee;
   const total = afterDiscount + shipping;
@@ -644,8 +701,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setError('Please sign in with Gmail before placing an order.');
       return;
     }
-    if (!name.trim() || !phone.trim() || !address.trim()) {
-      setError('Please complete your full name, phone number, and delivery address.');
+    if (!isDeliveryProfileComplete(currentUser)) {
+      setError(
+        'Please update and save all required (*) delivery details in your Account Profile before placing an order.'
+      );
+      return;
+    }
+    if (resolvedItems.length === 0) {
+      setError('Your cart is empty.');
       return;
     }
 
@@ -658,10 +721,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         month: 'short',
         year: 'numeric',
       }),
-      customerName: name.trim(),
-      phone: phone.trim(),
-      address: address.trim(),
-      area,
+      customerName: currentUser.displayName.trim(),
+      phone: (currentUser.phone || '').trim(),
+      province: (currentUser.province || '').trim(),
+      city: (currentUser.city || '').trim(),
+      zone: (currentUser.zone || '').trim(),
+      landmark: (currentUser.landmark || '').trim(),
+      deliveryLabel: currentUser.deliveryLabel || 'HOME',
+      address: (currentUser.address || '').trim(),
+      area: derivedArea,
       paymentMethod,
       items: resolvedItems.map((i) => ({
         productId: i.product.id,
@@ -675,7 +743,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       discount,
       shipping,
       total,
-      status: 'Confirmed — Preparing Shipment',
+      status: 'Pending',
     };
 
     onPlaceOrder(newOrder);
@@ -701,21 +769,34 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         {confirmedOrder ? (
           <div className="p-7 text-center">
-            <KaromiLogo variant="header" className="h-9 w-auto mx-auto mb-3" />
+            <KaromiLogo variant="header" src={siteSettings.logoUrl} alt={siteSettings.storeName} className="h-9 w-auto mx-auto mb-3" />
             <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-2.5">
               <CheckCircle2 className="w-7 h-7" />
             </div>
             <h3 className="font-display font-extrabold text-xl text-[#0A2259]">
-              Order #{confirmedOrder.id} Confirmed
+              Order #{confirmedOrder.id} Placed
             </h3>
             <p className="text-sm text-slate-600 mt-1">
-              {confirmedOrder.status}. Thank you for shopping with Karomi Group!
+              Status: <span className="font-bold text-amber-700">{confirmedOrder.status}</span> — Track live updates in your Profile drawer.
             </p>
 
             <div className="mt-5 bg-[#F6F9FE] border border-[#DCE6F5] rounded-xl p-4 text-left text-xs space-y-2">
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center gap-2">
                 <span className="text-slate-500">Customer</span>
-                <span className="font-bold text-[#0A2259]">{confirmedOrder.customerName}</span>
+                <div className="flex items-center gap-1.5">
+                  {confirmedOrder.deliveryLabel && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                        confirmedOrder.deliveryLabel === 'OFFICE'
+                          ? 'bg-sky-100 text-[#0052CC]'
+                          : 'bg-orange-100 text-[#F97316]'
+                      }`}
+                    >
+                      {confirmedOrder.deliveryLabel}
+                    </span>
+                  )}
+                  <span className="font-bold text-[#0A2259]">{confirmedOrder.customerName}</span>
+                </div>
               </div>
               {confirmedOrder.customerEmail && (
                 <div className="flex justify-between">
@@ -727,14 +808,32 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <span className="text-slate-500">Phone</span>
                 <span className="font-semibold text-[#0A2259] tabular-nums">{confirmedOrder.phone}</span>
               </div>
-              <div className="flex justify-between">
+              {(confirmedOrder.province || confirmedOrder.city || confirmedOrder.zone) && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Region / City / Zone</span>
+                  <span className="font-semibold text-[#0A2259] text-right">
+                    {[confirmedOrder.province, confirmedOrder.city, confirmedOrder.zone]
+                      .filter(Boolean)
+                      .join(' → ')}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Delivery Address</span>
                 <span className="font-semibold text-[#0A2259] text-right max-w-[60%]">
                   {confirmedOrder.address}
                 </span>
               </div>
+              {confirmedOrder.landmark && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Landmark</span>
+                  <span className="font-medium text-slate-700 text-right max-w-[60%]">
+                    {confirmedOrder.landmark}
+                  </span>
+                </div>
+              )}
               <div className="border-t border-slate-200 pt-2 flex justify-between text-sm font-extrabold text-[#F97316]">
-                <span>Total Paid ({confirmedOrder.paymentMethod.toUpperCase()})</span>
+                <span>Total ({confirmedOrder.paymentMethod.toUpperCase()})</span>
                 <span className="tabular-nums">৳{confirmedOrder.total}</span>
               </div>
             </div>
@@ -755,7 +854,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 Sign in with Gmail to Order
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-                Sign in using your Gmail account to automatically create your Karomi account and complete your order.
+                Sign in using your Gmail account to save your delivery details and complete your order.
               </p>
             </div>
 
@@ -788,6 +887,76 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               Your account is created instantly upon Gmail login — no extra password needed.
             </p>
           </div>
+        ) : !profileComplete ? (
+          <div className="p-6 sm:p-7 space-y-4">
+            <div className="flex items-start gap-3 pr-8">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display font-extrabold text-lg text-[#0A2259]">
+                  Saved Delivery Details Required
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  You must complete and save all required (<span className="text-rose-500 font-bold">*</span>) delivery details in your Profile drawer before placing any order.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
+              <p className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wide">
+                Missing Required Fields ({missingFields.length})
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {missingFields.map((field) => (
+                  <span
+                    key={field}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-amber-200 text-[11px] font-bold text-[#0A2259]"
+                  >
+                    {field}
+                    <span className="text-rose-500">*</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-[#F6F9FE] border border-[#DCE6F5] rounded-xl p-3.5 text-xs space-y-1">
+              <div className="flex justify-between text-slate-600">
+                <span>Cart Items</span>
+                <span className="font-bold text-[#0A2259]">
+                  {resolvedItems.reduce((sum, i) => sum + i.quantity, 0)} item(s)
+                </span>
+              </div>
+              <div className="flex justify-between text-sm font-extrabold text-[#0A2259]">
+                <span>Items Total</span>
+                <span className="text-[#F97316] tabular-nums">৳{afterDiscount}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenDeliveryProfile) {
+                    onOpenDeliveryProfile();
+                  } else {
+                    onClose();
+                  }
+                }}
+                className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[#0052CC] to-[#0B3C9D] hover:brightness-110 text-white font-display font-bold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <MapPin className="w-4 h-4" />
+                <span>Update Saved Delivery Details</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="py-3 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
@@ -816,66 +985,66 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#0A2259] mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Tanvir Rahman"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
-                />
+            {/* Verified Saved Delivery Address */}
+            <div className="rounded-xl border border-[#CFE0F5] bg-[#F6F9FE] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-[#0052CC]" />
+                  <span className="text-xs font-extrabold text-[#0A2259]">
+                    Saved Delivery Details
+                  </span>
+                  {currentUser.deliveryLabel && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                        currentUser.deliveryLabel === 'OFFICE'
+                          ? 'bg-sky-100 text-[#0052CC]'
+                          : 'bg-orange-100 text-[#F97316]'
+                      }`}
+                    >
+                      {currentUser.deliveryLabel === 'OFFICE' ? (
+                        <Briefcase className="w-2.5 h-2.5" />
+                      ) : (
+                        <Home className="w-2.5 h-2.5" />
+                      )}
+                      {currentUser.deliveryLabel}
+                    </span>
+                  )}
+                </div>
+                {onOpenDeliveryProfile && (
+                  <button
+                    type="button"
+                    onClick={onOpenDeliveryProfile}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0052CC] hover:underline cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit in Profile</span>
+                  </button>
+                )}
               </div>
-              <div>
-                <label className="block text-xs font-bold text-[#0A2259] mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+880 17XX-XXXXXX"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
-                />
-              </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#0A2259] mb-1">Delivery Zone</label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setArea('dhaka')}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold border text-left cursor-pointer ${
-                    area === 'dhaka'
-                      ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0052CC]'
-                      : 'border-slate-200 text-[#0A2259]'
-                  }`}
-                >
-                  Inside Dhaka ({afterDiscount >= freeThreshold ? 'Free' : `৳${siteSettings.dhakaShippingFee}`})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setArea('outside')}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold border text-left cursor-pointer ${
-                    area === 'outside'
-                      ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0052CC]'
-                      : 'border-slate-200 text-[#0A2259]'
-                  }`}
-                >
-                  Outside Dhaka ({afterDiscount >= freeThreshold ? 'Free' : `৳${siteSettings.outsideDhakaShippingFee}`})
-                </button>
+              <div className="text-xs text-slate-700 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#0A2259]">{currentUser.displayName}</span>
+                  <span className="font-semibold text-[#0A2259] tabular-nums">
+                    {currentUser.phone}
+                  </span>
+                </div>
+                <p className="text-[11px] font-semibold text-[#0052CC]">
+                  {[currentUser.province, currentUser.city, currentUser.zone]
+                    .filter(Boolean)
+                    .join(' → ')}
+                  <span className="text-slate-500 font-medium">
+                    {' '}
+                    ({derivedArea === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'})
+                  </span>
+                </p>
+                <p className="text-xs text-slate-700 leading-snug">{currentUser.address}</p>
+                {currentUser.landmark && (
+                  <p className="text-[11px] text-slate-500">
+                    Landmark: <span className="font-medium text-slate-700">{currentUser.landmark}</span>
+                  </p>
+                )}
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-[#0A2259] mb-1">Full Address</label>
-              <textarea
-                rows={2}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="House, Road, Area, District..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
-              />
             </div>
 
             <div>
@@ -932,7 +1101,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               )}
               <div className="flex justify-between text-slate-600">
-                <span>Delivery Fee</span>
+                <span>
+                  Delivery Fee ({derivedArea === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'})
+                </span>
                 <span className="font-bold text-[#0A2259] tabular-nums">
                   {shipping === 0 ? 'Free' : `৳${shipping}`}
                 </span>
@@ -1075,16 +1246,24 @@ interface AccountModalProps {
   authLoading?: boolean;
   authError?: string | null;
   siteSettings?: SiteSettings;
+  startInEditProfile?: boolean;
   onGoogleLogin: () => Promise<void>;
   onLogout: () => Promise<void>;
   onSaveProfile?: (patch: {
     displayName: string;
     phone: string;
+    province: string;
+    city: string;
+    zone: string;
+    landmark: string;
+    deliveryLabel: 'OFFICE' | 'HOME';
     address: string;
     area: 'dhaka' | 'outside';
   }) => Promise<void>;
   onClose: () => void;
 }
+
+const ORDER_STEPS = ['Pending', 'Confirmed', 'Shipped', 'Delivered'] as const;
 
 export const AccountModal: React.FC<AccountModalProps> = ({
   isOpen,
@@ -1093,6 +1272,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   authLoading = false,
   authError = null,
   siteSettings = DEFAULT_SITE_SETTINGS,
+  startInEditProfile = false,
   onGoogleLogin,
   onLogout,
   onSaveProfile,
@@ -1101,32 +1281,99 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileName, setProfileName] = useState('');
   const [profilePhone, setProfilePhone] = useState('');
+  const [profileProvince, setProfileProvince] = useState('');
+  const [profileCity, setProfileCity] = useState('');
+  const [profileZoneSelect, setProfileZoneSelect] = useState('');
+  const [profileCustomZone, setProfileCustomZone] = useState('');
+  const [profileLandmark, setProfileLandmark] = useState('');
   const [profileAddress, setProfileAddress] = useState('');
-  const [profileArea, setProfileArea] = useState<'dhaka' | 'outside'>('dhaka');
+  const [profileLabel, setProfileLabel] = useState<'OFFICE' | 'HOME' | ''>('');
+  const [profileError, setProfileError] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     if (isOpen && currentUser) {
+      const prov = currentUser.province || '';
+      const cit = currentUser.city || '';
+      const zn = currentUser.zone || '';
+      const availableZones = prov && cit ? getZonesForCity(prov, cit) : [];
+
       setProfileName(currentUser.displayName || '');
       setProfilePhone(currentUser.phone || '');
+      setProfileProvince(prov);
+      setProfileCity(cit);
+
+      if (!zn) {
+        setProfileZoneSelect('');
+        setProfileCustomZone('');
+      } else if (availableZones.includes(zn)) {
+        setProfileZoneSelect(zn);
+        setProfileCustomZone('');
+      } else {
+        setProfileZoneSelect('__OTHER__');
+        setProfileCustomZone(zn);
+      }
+
+      setProfileLandmark(currentUser.landmark || '');
       setProfileAddress(currentUser.address || '');
-      setProfileArea(currentUser.area || 'dhaka');
-      setEditingProfile(false);
+      setProfileLabel(currentUser.deliveryLabel || '');
+      setProfileError('');
+      setEditingProfile(Boolean(startInEditProfile) || !isDeliveryProfileComplete(currentUser));
     }
-  }, [isOpen, currentUser]);
+  }, [isOpen, currentUser, startInEditProfile]);
 
   if (!isOpen) return null;
+
+  const availableCities = profileProvince ? getCitiesForProvince(profileProvince) : [];
+  const availableZones =
+    profileProvince && profileCity ? getZonesForCity(profileProvince, profileCity) : [];
+  const profileComplete = isDeliveryProfileComplete(currentUser);
+  const missingFields = getMissingDeliveryFields(currentUser);
 
   const handleSaveProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onSaveProfile) return;
+
+    const cleanName = profileName.trim();
+    const cleanPhone = profilePhone.trim();
+    const cleanProvince = profileProvince.trim();
+    const cleanCity = profileCity.trim();
+    const cleanZone =
+      profileZoneSelect === '__OTHER__'
+        ? profileCustomZone.trim()
+        : profileZoneSelect.trim();
+    const cleanLandmark = profileLandmark.trim();
+    const cleanAddress = profileAddress.trim();
+
+    const errors: string[] = [];
+    if (cleanName.length < 2) errors.push('Full Name');
+    if (cleanPhone.replace(/\D/g, '').length < 6) errors.push('Phone Number (min 6 digits)');
+    if (!cleanProvince) errors.push('Province / Region');
+    if (!cleanCity) errors.push('City');
+    if (!cleanZone) errors.push('Zone');
+    if (cleanAddress.length < 4) errors.push('Address (min 4 characters)');
+    if (profileLabel !== 'OFFICE' && profileLabel !== 'HOME') {
+      errors.push('Delivery Label (OFFICE or HOME)');
+    }
+
+    if (errors.length > 0) {
+      setProfileError(`Please fill all required (*) fields: ${errors.join(', ')}.`);
+      return;
+    }
+
+    setProfileError('');
     setSavingProfile(true);
     try {
       await onSaveProfile({
-        displayName: profileName.trim() || currentUser?.displayName || '',
-        phone: profilePhone.trim(),
-        address: profileAddress.trim(),
-        area: profileArea,
+        displayName: cleanName,
+        phone: cleanPhone,
+        province: cleanProvince,
+        city: cleanCity,
+        zone: cleanZone,
+        landmark: cleanLandmark,
+        deliveryLabel: profileLabel as 'OFFICE' | 'HOME',
+        address: cleanAddress,
+        area: deriveShippingArea(cleanProvince, cleanCity),
       });
       setEditingProfile(false);
     } finally {
@@ -1134,261 +1381,638 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     }
   };
 
+  if (!currentUser) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sign in to Karomi"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-fade-slide relative">
+          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <User className="w-5 h-5 text-[#0052CC]" />
+              <h3 className="font-display font-extrabold text-lg text-[#0A2259]">
+                Sign in to Karomi
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close account modal"
+              className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-6 space-y-4 text-center">
+            <KaromiLogo
+              variant="header"
+              src={siteSettings.logoUrl}
+              alt={siteSettings.storeName}
+              className="h-9 w-auto mx-auto"
+            />
+            <div>
+              <h4 className="font-display font-extrabold text-lg text-[#0A2259]">
+                Login with your Gmail Account
+              </h4>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-sm mx-auto leading-relaxed">
+                Anyone can sign in with Gmail. Your Karomi customer account is created automatically so you can save delivery details, place orders, and track statuses.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold text-[#0A2259] bg-[#F6F9FE] border border-[#DCE6F5] rounded-xl p-3">
+              <div className="space-y-0.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto" />
+                <p>Instant Account</p>
+              </div>
+              <div className="space-y-0.5">
+                <ShoppingCart className="w-4 h-4 text-[#0052CC] mx-auto" />
+                <p>Fast Checkout</p>
+              </div>
+              <div className="space-y-0.5">
+                <Truck className="w-4 h-4 text-[#F97316] mx-auto" />
+                <p>Order Tracking</p>
+              </div>
+            </div>
+
+            {authError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 text-left">
+                {authError}
+              </div>
+            )}
+
+            <GoogleSignInButton
+              loading={authLoading}
+              label="Continue with Gmail (Google)"
+              onClick={() => void onGoogleLogin()}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-label="Customer Account and Orders"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden animate-fade-slide relative">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+      <div className="bg-white w-full max-w-lg h-full flex flex-col shadow-2xl animate-fade-slide">
+        {/* Drawer Header (matches CartDrawer) */}
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Package className="w-5 h-5 text-[#0052CC]" />
-            <h3 className="font-display font-extrabold text-lg text-[#0A2259]">
-              {currentUser ? 'My Account & Orders' : 'Sign in to Karomi'}
-            </h3>
+            <User className="w-5 h-5 text-[#0052CC]" />
+            <h2 className="font-display font-extrabold text-lg text-[#0A2259]">
+              My Account &amp; Orders ({orders.length})
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close account modal"
+            aria-label="Close account drawer"
             className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 max-h-[75vh] overflow-y-auto space-y-4">
-          {!currentUser ? (
-            <div className="space-y-4 py-2 text-center">
-              <KaromiLogo
-                variant="header"
-                src={siteSettings.logoUrl}
-                alt={siteSettings.storeName}
-                className="h-9 w-auto mx-auto"
+        {/* Profile Summary Banner */}
+        <div className="px-5 py-3.5 bg-[#F3F7FF] border-b border-[#E3ECFA] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {currentUser.photoURL ? (
+              <img
+                src={currentUser.photoURL}
+                alt={currentUser.displayName}
+                referrerPolicy="no-referrer"
+                className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-xs shrink-0"
               />
-              <div>
-                <h4 className="font-display font-extrabold text-lg text-[#0A2259]">
-                  Login with your Gmail Account
-                </h4>
-                <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-sm mx-auto leading-relaxed">
-                  Anyone can sign in with Gmail. Your Karomi customer account is created automatically so you can place orders and track deliveries.
-                </p>
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-[#0052CC] text-white font-display font-extrabold text-base flex items-center justify-center shrink-0">
+                {(currentUser.displayName || currentUser.email || 'U')
+                  .charAt(0)
+                  .toUpperCase()}
               </div>
-
-              <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold text-[#0A2259] bg-[#F6F9FE] border border-[#DCE6F5] rounded-xl p-3">
-                <div className="space-y-0.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto" />
-                  <p>Instant Account</p>
-                </div>
-                <div className="space-y-0.5">
-                  <ShoppingCart className="w-4 h-4 text-[#0052CC] mx-auto" />
-                  <p>Fast Checkout</p>
-                </div>
-                <div className="space-y-0.5">
-                  <Truck className="w-4 h-4 text-[#F97316] mx-auto" />
-                  <p>Order Tracking</p>
-                </div>
-              </div>
-
-              {authError && (
-                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 text-left">
-                  {authError}
-                </div>
-              )}
-
-              <GoogleSignInButton
-                loading={authLoading}
-                label="Continue with Gmail (Google)"
-                onClick={() => void onGoogleLogin()}
-              />
+            )}
+            <div className="min-w-0">
+              <p className="font-display font-extrabold text-sm text-[#0A2259] truncate">
+                {currentUser.displayName}
+              </p>
+              <p className="text-xs text-slate-600 truncate">{currentUser.email}</p>
+              <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                Verified Gmail Account
+              </p>
             </div>
-          ) : (
-            <>
-              {/* Logged-In Gmail Account Header Card */}
-              <div className="rounded-xl border border-[#CFE0F5] bg-[#F4F8FF] p-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {currentUser.photoURL ? (
-                    <img
-                      src={currentUser.photoURL}
-                      alt={currentUser.displayName}
-                      referrerPolicy="no-referrer"
-                      className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-xs shrink-0"
-                    />
-                  ) : (
-                    <div className="w-11 h-11 rounded-full bg-[#0052CC] text-white font-display font-extrabold text-base flex items-center justify-center shrink-0">
-                      {(currentUser.displayName || currentUser.email || 'U')
-                        .charAt(0)
-                        .toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-display font-extrabold text-sm text-[#0A2259] truncate">
-                      {currentUser.displayName}
-                    </p>
-                    <p className="text-xs text-slate-600 truncate">{currentUser.email}</p>
-                    <p className="text-[10px] font-bold text-emerald-700 mt-0.5">
-                      Verified Gmail Account
-                    </p>
-                  </div>
-                </div>
+          </div>
 
+          <button
+            type="button"
+            onClick={() => void onLogout()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-bold text-slate-700 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Logout</span>
+          </button>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {/* Saved Delivery Details */}
+          <div
+            className={`rounded-xl border p-4 space-y-3 shadow-xs ${
+              profileComplete
+                ? 'border-[#DCE6F5] bg-white'
+                : 'border-amber-300 bg-amber-50/35'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <MapPin className="w-4 h-4 text-[#0052CC]" />
+                <p className="text-xs font-extrabold text-[#0A2259]">Saved Delivery Details</p>
+                {profileComplete ? (
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-700">
+                    Ready to Order
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-200 text-[10px] font-bold text-amber-800">
+                    Required *
+                  </span>
+                )}
+              </div>
+              {onSaveProfile && (
                 <button
                   type="button"
-                  onClick={() => void onLogout()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-bold text-slate-700 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+                  onClick={() => {
+                    setProfileError('');
+                    setEditingProfile((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0052CC] hover:underline cursor-pointer shrink-0"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Logout</span>
+                  <Pencil className="w-3 h-3" />
+                  <span>{editingProfile ? 'Cancel' : 'Edit'}</span>
                 </button>
-              </div>
+              )}
+            </div>
 
-              {/* Saved Delivery Details */}
-              <div className="rounded-xl border border-[#DCE6F5] bg-white p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold text-[#0A2259]">Saved Delivery Details</p>
-                  {onSaveProfile && (
-                    <button
-                      type="button"
-                      onClick={() => setEditingProfile((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0052CC] hover:underline cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>{editingProfile ? 'Cancel' : 'Edit'}</span>
-                    </button>
-                  )}
-                </div>
+            {editingProfile ? (
+              <form onSubmit={handleSaveProfileSubmit} className="space-y-3 pt-1">
+                {!profileComplete && (
+                  <p className="text-[11px] font-semibold text-amber-900 bg-amber-100/70 border border-amber-200 rounded-lg px-2.5 py-2">
+                    Please complete all required (<span className="text-rose-600 font-bold">*</span>) delivery details below to enable ordering.
+                  </p>
+                )}
 
-                {editingProfile ? (
-                  <form onSubmit={handleSaveProfileSubmit} className="space-y-2.5 pt-1">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {/* Row 1: Full Name * | Province / Region * */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                      Full Name <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
                       <input
                         type="text"
                         value={profileName}
                         onChange={(e) => setProfileName(e.target.value)}
-                        placeholder="Full Name"
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-[#0A2259]"
+                        placeholder="Enter your full name"
+                        className="w-full px-2.5 py-2 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
                       />
+                      {profileName && (
+                        <button
+                          type="button"
+                          onClick={() => setProfileName('')}
+                          aria-label="Clear full name"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                      Province / Region <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={profileProvince}
+                      onChange={(e) => {
+                        setProfileProvince(e.target.value);
+                        setProfileCity('');
+                        setProfileZoneSelect('');
+                        setProfileCustomZone('');
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
+                    >
+                      <option value="">Please choose your province</option>
+                      {PROVINCE_NAMES.map((prov) => (
+                        <option key={prov} value={prov}>
+                          {prov}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Row 2: Phone Number * | City * */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                      Phone Number <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
                       <input
                         type="tel"
                         value={profilePhone}
                         onChange={(e) => setProfilePhone(e.target.value)}
-                        placeholder="Phone Number"
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-[#0A2259]"
+                        placeholder="01XXXXXXXXX"
+                        className="w-full px-2.5 py-2 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] tabular-nums focus:outline-none focus:border-[#0052CC]"
                       />
+                      {profilePhone && (
+                        <button
+                          type="button"
+                          onClick={() => setProfilePhone('')}
+                          aria-label="Clear phone number"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setProfileArea('dhaka')}
-                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          profileArea === 'dhaka'
-                            ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0052CC]'
-                            : 'border-slate-200 text-[#0A2259]'
-                        }`}
-                      >
-                        Inside Dhaka
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProfileArea('outside')}
-                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          profileArea === 'outside'
-                            ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0052CC]'
-                            : 'border-slate-200 text-[#0A2259]'
-                        }`}
-                      >
-                        Outside Dhaka
-                      </button>
-                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                      City <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={profileCity}
+                      disabled={!profileProvince}
+                      onChange={(e) => {
+                        setProfileCity(e.target.value);
+                        setProfileZoneSelect('');
+                        setProfileCustomZone('');
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC] disabled:bg-slate-50 disabled:text-slate-400"
+                    >
+                      <option value="">
+                        {profileProvince ? 'Please choose your city' : 'Select Province first'}
+                      </option>
+                      {availableCities.map((cit) => (
+                        <option key={cit} value={cit}>
+                          {cit}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Row 3: Landmark (Optional) | Zone * */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                      Landmark (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={profileLandmark}
+                      onChange={(e) => setProfileLandmark(e.target.value)}
+                      placeholder="E.g. beside train station"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                      Zone <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={profileZoneSelect}
+                      disabled={!profileCity}
+                      onChange={(e) => {
+                        setProfileZoneSelect(e.target.value);
+                        if (e.target.value !== '__OTHER__') {
+                          setProfileCustomZone('');
+                        }
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC] disabled:bg-slate-50 disabled:text-slate-400"
+                    >
+                      <option value="">
+                        {profileCity ? 'Please choose your zone' : 'Select City first'}
+                      </option>
+                      {availableZones.map((zn) => (
+                        <option key={zn} value={zn}>
+                          {zn}
+                        </option>
+                      ))}
+                      {profileCity && <option value="__OTHER__">Other (Enter manually)</option>}
+                    </select>
+                  </div>
+                </div>
+
+                {profileZoneSelect === '__OTHER__' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                      Enter Your Zone / Upazila <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={profileCustomZone}
+                      onChange={(e) => setProfileCustomZone(e.target.value)}
+                      placeholder="Type your local zone / upazila"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
+                    />
+                  </div>
+                )}
+
+                {/* Row 4: Address * */}
+                <div>
+                  <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
+                    Address <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
                     <textarea
                       rows={2}
                       value={profileAddress}
                       onChange={(e) => setProfileAddress(e.target.value)}
-                      placeholder="House, Road, Area, District..."
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-[#0A2259]"
+                      placeholder="House, Road, Village / Area, Bazar..."
+                      className="w-full px-2.5 py-2 pr-7 rounded-lg border border-slate-200 bg-white text-xs text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
                     />
+                    {profileAddress && (
+                      <button
+                        type="button"
+                        onClick={() => setProfileAddress('')}
+                        aria-label="Clear address"
+                        className="absolute right-2 top-2.5 text-slate-300 hover:text-slate-500 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Row 5: Select a label for effective delivery * */}
+                <div>
+                  <label className="block text-[11px] font-bold text-[#0A2259] mb-1.5">
+                    Select a label for effective delivery: <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
                     <button
-                      type="submit"
-                      disabled={savingProfile}
-                      className="px-4 py-1.5 rounded-lg bg-[#0052CC] hover:bg-[#0044BB] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      type="button"
+                      onClick={() => setProfileLabel('OFFICE')}
+                      className={`py-2.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        profileLabel === 'OFFICE'
+                          ? 'border-[#0EA5E9] bg-sky-50/70 text-[#0A2259] ring-1 ring-[#0EA5E9]'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                      }`}
                     >
-                      {savingProfile ? 'Saving...' : 'Save Details'}
+                      <Briefcase
+                        className={`w-4 h-4 ${
+                          profileLabel === 'OFFICE' ? 'text-[#0EA5E9]' : 'text-slate-400'
+                        }`}
+                      />
+                      <span>OFFICE</span>
                     </button>
-                  </form>
-                ) : (
-                  <div className="text-xs text-slate-600 space-y-0.5">
-                    <p>
-                      <span className="text-slate-400">Phone:</span>{' '}
-                      <span className="font-semibold text-[#0A2259]">
-                        {currentUser.phone || 'Not added yet (auto-saved on first order)'}
-                      </span>
+                    <button
+                      type="button"
+                      onClick={() => setProfileLabel('HOME')}
+                      className={`py-2.5 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        profileLabel === 'HOME'
+                          ? 'border-[#F97316] bg-orange-50/70 text-[#0A2259] ring-1 ring-[#F97316]'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      <Home
+                        className={`w-4 h-4 ${
+                          profileLabel === 'HOME' ? 'text-[#F97316]' : 'text-slate-400'
+                        }`}
+                      />
+                      <span>HOME</span>
+                    </button>
+                  </div>
+                </div>
+
+                {profileError && (
+                  <p className="text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-2">
+                    {profileError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#0052CC] hover:bg-[#0044BB] text-white text-xs font-bold cursor-pointer disabled:opacity-60 shadow-xs"
+                >
+                  {savingProfile ? 'Saving Delivery Details...' : 'Save Delivery Details'}
+                </button>
+              </form>
+            ) : (
+              <div className="text-xs text-slate-600 space-y-1.5">
+                {!profileComplete && (
+                  <div className="rounded-lg bg-amber-100/80 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 space-y-1 mb-2">
+                    <p className="font-bold">
+                      Orders cannot be placed until you update: {missingFields.join(', ')}.
                     </p>
-                    <p>
-                      <span className="text-slate-400">Address:</span>{' '}
-                      <span className="font-semibold text-[#0A2259]">
-                        {currentUser.address || 'Not added yet'}
-                      </span>
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile(true)}
+                      className="font-extrabold text-[#0052CC] hover:underline cursor-pointer"
+                    >
+                      Update Saved Delivery Details now →
+                    </button>
                   </div>
                 )}
-              </div>
 
-              {/* Order History */}
-              <div className="space-y-2.5">
-                <p className="text-xs font-extrabold text-[#0A2259]">
-                  My Orders ({orders.length})
-                </p>
-
-                {orders.length === 0 ? (
-                  <div className="text-center py-6 bg-[#F8FAFE] border border-[#DCE6F5] rounded-xl">
-                    <ShieldCheck className="w-9 h-9 text-[#0052CC] mx-auto mb-1.5 opacity-75" />
-                    <p className="font-display font-bold text-sm text-[#0A2259]">
-                      No orders placed yet
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1 px-4">
-                      Once you complete a checkout, your order receipt and tracking status will appear here.
-                    </p>
-                  </div>
-                ) : (
-                  orders.map((order) => (
-                    <div
-                      key={order.id}
-                      className="border border-[#DCE6F5] rounded-xl p-4 bg-[#F8FAFE] space-y-2"
+                <div className="flex items-center justify-between gap-2">
+                  <p>
+                    <span className="text-slate-400">Name:</span>{' '}
+                    <span className="font-semibold text-[#0A2259]">
+                      {currentUser.displayName || 'Not set'}
+                    </span>
+                  </p>
+                  {currentUser.deliveryLabel && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold ${
+                        currentUser.deliveryLabel === 'OFFICE'
+                          ? 'bg-sky-100 text-[#0052CC]'
+                          : 'bg-orange-100 text-[#F97316]'
+                      }`}
                     >
-                      <div className="flex items-center justify-between text-xs">
+                      {currentUser.deliveryLabel === 'OFFICE' ? (
+                        <Briefcase className="w-2.5 h-2.5" />
+                      ) : (
+                        <Home className="w-2.5 h-2.5" />
+                      )}
+                      {currentUser.deliveryLabel}
+                    </span>
+                  )}
+                </div>
+                <p>
+                  <span className="text-slate-400">Phone:</span>{' '}
+                  <span className="font-semibold text-[#0A2259] tabular-nums">
+                    {currentUser.phone || 'Not added yet *'}
+                  </span>
+                </p>
+                <p>
+                  <span className="text-slate-400">Region / City / Zone:</span>{' '}
+                  <span className="font-semibold text-[#0A2259]">
+                    {currentUser.province && currentUser.city && currentUser.zone
+                      ? `${currentUser.province} → ${currentUser.city} → ${currentUser.zone}`
+                      : 'Not selected yet *'}
+                  </span>
+                </p>
+                <p>
+                  <span className="text-slate-400">Address:</span>{' '}
+                  <span className="font-semibold text-[#0A2259]">
+                    {currentUser.address || 'Not added yet *'}
+                  </span>
+                </p>
+                {currentUser.landmark && (
+                  <p>
+                    <span className="text-slate-400">Landmark:</span>{' '}
+                    <span className="font-medium text-slate-700">{currentUser.landmark}</span>
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Order History & Live Status Tracking */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-1.5">
+              <Package className="w-4 h-4 text-[#0052CC]" />
+              <p className="text-xs font-extrabold text-[#0A2259]">
+                My Orders ({orders.length})
+              </p>
+            </div>
+
+            {orders.length === 0 ? (
+              <div className="text-center py-8 bg-[#F8FAFE] border border-[#DCE6F5] rounded-xl">
+                <ShieldCheck className="w-9 h-9 text-[#0052CC] mx-auto mb-1.5 opacity-75" />
+                <p className="font-display font-bold text-sm text-[#0A2259]">
+                  No orders placed yet
+                </p>
+                <p className="text-xs text-slate-500 mt-1 px-4">
+                  Save your required delivery details above, then checkout to track live order status updates here.
+                </p>
+              </div>
+            ) : (
+              orders.map((order) => {
+                const statusMeta = getOrderStatusMeta(order.status);
+                return (
+                  <div
+                    key={order.id}
+                    className="border border-[#DCE6F5] rounded-xl p-4 bg-[#F8FAFE] space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div>
                         <span className="font-display font-extrabold text-[#0A2259]">
                           Order #{order.id}
                         </span>
-                        <span className="text-slate-500">{order.createdAt}</span>
+                        <span className="text-slate-500 ml-2">{order.createdAt}</span>
                       </div>
-                      <p className="text-xs font-semibold text-emerald-700">{order.status}</p>
-                      <div className="text-xs text-slate-600 space-y-1">
-                        {order.items.map((item) => (
-                          <div
-                            key={`${item.productId}-${item.variant}`}
-                            className="flex justify-between"
-                          >
-                            <span>
-                              {item.name} ({item.variant}) × {item.quantity}
-                            </span>
-                            <span className="font-semibold tabular-nums">
-                              ৳{item.price * item.quantity}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="border-t border-slate-200 pt-2 flex justify-between text-xs font-extrabold text-[#0A2259]">
-                        <span>Total ({order.paymentMethod.toUpperCase()})</span>
-                        <span className="text-[#F97316] tabular-nums">৳{order.total}</span>
-                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${statusMeta.badgeClass}`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        <span>{statusMeta.label}</span>
+                      </span>
                     </div>
-                  ))
-                )}
-              </div>
-            </>
-          )}
+
+                    {/* Fulfillment Progress Steps */}
+                    {!statusMeta.isCancelled && (
+                      <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                        {ORDER_STEPS.map((stepLabel, idx) => {
+                          const reached = idx <= statusMeta.stepIndex;
+                          return (
+                            <div key={stepLabel} className="space-y-1">
+                              <div
+                                className={`h-1.5 rounded-full transition-colors ${
+                                  reached ? 'bg-[#0052CC]' : 'bg-slate-200'
+                                }`}
+                              />
+                              <p
+                                className={`text-[10px] font-bold text-center ${
+                                  reached ? 'text-[#0A2259]' : 'text-slate-400'
+                                }`}
+                              >
+                                {stepLabel}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Delivery Snapshot */}
+                    <div className="rounded-lg bg-white border border-slate-100 p-2.5 text-[11px] text-slate-600 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#0A2259]">
+                          {order.customerName} · {order.phone}
+                        </span>
+                        {order.deliveryLabel && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#0A2259] text-[10px] font-extrabold">
+                            {order.deliveryLabel}
+                          </span>
+                        )}
+                      </div>
+                      {(order.province || order.city || order.zone) && (
+                        <p className="text-[#0052CC] font-semibold">
+                          {[order.province, order.city, order.zone].filter(Boolean).join(' → ')}
+                        </p>
+                      )}
+                      <p className="text-slate-600">{order.address}</p>
+                      {order.landmark && (
+                        <p className="text-slate-400">Landmark: {order.landmark}</p>
+                      )}
+                    </div>
+
+                    {/* Ordered Items */}
+                    <div className="text-xs text-slate-600 space-y-1">
+                      {order.items.map((item) => (
+                        <div
+                          key={`${item.productId}-${item.variant}`}
+                          className="flex justify-between gap-2"
+                        >
+                          <span className="truncate">
+                            {item.name} ({item.variant}) × {item.quantity}
+                          </span>
+                          <span className="font-semibold tabular-nums shrink-0">
+                            ৳{item.price * item.quantity}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="border-t border-slate-200 pt-2 flex justify-between text-xs font-extrabold text-[#0A2259]">
+                      <span>Total ({order.paymentMethod.toUpperCase()})</span>
+                      <span className="text-[#F97316] tabular-nums">৳{order.total}</span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Sticky Drawer Footer */}
+        <div className="border-t border-slate-200 p-5 bg-[#FAFBFD]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-[#0052CC] to-[#0B3C9D] hover:brightness-110 text-white font-display font-bold text-sm shadow-md transition-all cursor-pointer"
+          >
+            Continue Shopping
+          </button>
         </div>
       </div>
     </div>

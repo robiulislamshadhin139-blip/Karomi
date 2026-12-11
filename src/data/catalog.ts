@@ -144,6 +144,11 @@ export interface CustomerProfile {
   displayName: string;
   photoURL: string;
   phone?: string;
+  province?: string;
+  city?: string;
+  zone?: string;
+  landmark?: string;
+  deliveryLabel?: 'OFFICE' | 'HOME';
   address?: string;
   area?: 'dhaka' | 'outside';
   createdAtMs?: number;
@@ -157,6 +162,11 @@ export interface OrderRecord {
   createdAt: string;
   customerName: string;
   phone: string;
+  province?: string;
+  city?: string;
+  zone?: string;
+  landmark?: string;
+  deliveryLabel?: 'OFFICE' | 'HOME';
   address: string;
   area: 'dhaka' | 'outside';
   paymentMethod: 'cod' | 'bkash' | 'card';

@@ -3,6 +3,7 @@ import { Phone, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { BrandInfo, PageId, SiteSettings } from '../data/catalog';
 import { KaromiLogo } from './KaromiLogo';
 import { InfoModalTopic } from './Header';
+import { sanitizeMailtoHref, sanitizePhoneHref } from '../utils/urlSecurity';
 
 interface FooterProps {
   brands: BrandInfo[];
@@ -56,7 +57,7 @@ export const Footer: React.FC<FooterProps> = ({
             className="h-6 w-auto"
           />
           <a
-            href={`tel:${siteSettings.phone.replace(/\s+/g, '')}`}
+            href={sanitizePhoneHref(siteSettings.phone)}
             className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-200 tabular-nums"
           >
             <Phone className="w-3 h-3 text-sky-300" />
@@ -296,7 +297,7 @@ export const Footer: React.FC<FooterProps> = ({
               <li className="flex items-center gap-2">
                 <Phone className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                 <a
-                  href={`tel:${siteSettings.phone.replace(/\s+/g, '')}`}
+                  href={sanitizePhoneHref(siteSettings.phone)}
                   className="hover:text-white tabular-nums"
                 >
                   {siteSettings.phone}
@@ -304,7 +305,7 @@ export const Footer: React.FC<FooterProps> = ({
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                <a href={`mailto:${siteSettings.email}`} className="hover:text-white">
+                <a href={sanitizeMailtoHref(siteSettings.email)} className="hover:text-white">
                   {siteSettings.email}
                 </a>
               </li>

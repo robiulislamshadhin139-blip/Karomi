@@ -33,6 +33,9 @@ import {
   Users,
   Globe,
   Database,
+  Briefcase,
+  Home,
+  MapPin,
 } from 'lucide-react';
 import {
   uploadStoreImage,
@@ -98,6 +101,8 @@ interface AdminPanelProps {
   onResetAllDefaults: () => void;
   onImportAll: (payload: Record<string, unknown>) => boolean;
   onExitAdmin: () => void;
+  onLockAdmin?: () => void;
+  adminEmail?: string;
   onPreviewPopup?: (draftSettings?: SiteSettings) => void;
   onNotify: (msg: string) => void;
 }
@@ -165,14 +170,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onResetAllDefaults,
   onImportAll,
   onExitAdmin,
+  onLockAdmin,
+  adminEmail,
   onPreviewPopup,
   onNotify,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const editorScrollRef = React.useRef<HTMLDivElement | null>(null);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
-  const [unlocked, setUnlocked] = useState(() => !siteSettings.adminPin);
 
   React.useEffect(() => {
     editorScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
@@ -377,8 +381,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoPct, setNewPromoPct] = useState(10);
 
-  // PIN config & image upload state
-  const [newPinValue, setNewPinValue] = useState(siteSettings.adminPin || '');
+  // Image upload state
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
   const saveSiteSettingsGroup = (patch: Partial<SiteSettings>, label: string) => {
@@ -396,7 +399,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     if (dirtyVisibility) onUpdateVisibility(draftVisibility);
     if (dirtyPromoCodes) onUpdatePromoCodes(draftPromoCodes);
     if (dirtySiteSettings) {
-      onUpdateSiteSettings({ ...siteSettings, ...draftSiteSettings, adminPin: siteSettings.adminPin });
+      onUpdateSiteSettings({ ...siteSettings, ...draftSiteSettings });
     }
     onNotify('All changes saved and synced live!');
   };
@@ -469,62 +472,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return matchBrand && matchQuery;
     });
   }, [draftProducts, prodSearch, prodBrandFilter]);
-
-  if (siteSettings.adminPin && !unlocked) {
-    return (
-      <div className="min-h-[70vh] flex items-center justify-center px-4 py-12">
-        <div className="bg-white rounded-2xl border border-[#D0DFF4] shadow-xl p-6 sm:p-8 max-w-sm w-full text-center">
-          <div className="w-12 h-12 rounded-2xl bg-[#EBF2FF] text-[#0052CC] flex items-center justify-center mx-auto mb-3">
-            <Lock className="w-6 h-6" />
-          </div>
-          <h1 className="font-display font-extrabold text-xl text-[#0A2259]">
-            Admin Panel Locked
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Enter your Admin PIN to access full website controls.
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (pinInput.trim() === siteSettings.adminPin) {
-                setUnlocked(true);
-                setPinError('');
-              } else {
-                setPinError('Incorrect PIN. Please try again.');
-              }
-            }}
-            className="mt-5 space-y-3"
-          >
-            <input
-              type="password"
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value);
-                if (pinError) setPinError('');
-              }}
-              placeholder="Enter Admin PIN"
-              autoFocus
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#D0DFF4] text-center text-sm font-bold tracking-widest text-[#0A2259] focus:outline-none focus:border-[#0052CC]"
-            />
-            {pinError && <p className="text-xs font-semibold text-rose-600">{pinError}</p>}
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#0052CC] hover:bg-[#0041A8] text-white text-sm font-bold transition-colors cursor-pointer"
-            >
-              Unlock Admin Panel
-            </button>
-            <button
-              type="button"
-              onClick={onExitAdmin}
-              className="w-full py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-[#0A2259] cursor-pointer"
-            >
-              ← Return to Storefront
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
 
   const startNewProduct = () => {
     const defaultBrand = brands[0] || { id: 'tech' as BrandId, name: 'Karomi TECH' };
@@ -707,7 +654,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       badge: draftPromoCodes.length,
       dirty: dirtyPromoCodes,
     },
-    { id: 'security', label: 'Admin PIN Lock', icon: Lock },
+    { id: 'security', label: 'Admin Access', icon: Lock },
     { id: 'backup', label: 'Backup & Reset', icon: Database },
   ];
 
@@ -1066,6 +1013,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </h1>
             <p className="text-xs text-sky-100/90">
               Full real-time control over products, orders, pages, banners, pricing &amp; store settings
+              {adminEmail ? ` · Signed in as ${adminEmail}` : ''}
             </p>
           </div>
         </div>
@@ -1087,6 +1035,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   ? 'Retry Firebase Sync'
                   : 'Sync Store to Firebase'}
               </span>
+            </button>
+          )}
+          {onLockAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                if (hasAnyUnsaved) {
+                  setExitGuardOpen(true);
+                } else {
+                  onLockAdmin();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Lock Admin</span>
             </button>
           )}
           <button
@@ -1785,93 +1749,167 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {draftOrders.map((order) => (
-                    <div
-                      key={order.id}
-                      className="rounded-xl border border-[#D0DFF4] p-4 bg-[#FAFBFD] space-y-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="font-display font-extrabold text-sm text-[#0A2259]">
-                            Order #{order.id}
-                          </span>
-                          <span className="text-xs text-slate-400 ml-2">{order.createdAt}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <select
-                            value={order.status}
-                            onChange={(e) => {
-                              const nextStatus = e.target.value;
-                              setDraftOrders((prev) =>
-                                prev.map((o) =>
-                                  o.id === order.id ? { ...o, status: nextStatus } : o
-                                )
-                              );
-                            }}
-                            className="px-2.5 py-1 rounded-lg border border-[#D0DFF4] bg-white text-xs font-bold text-[#0A2259]"
-                          >
-                            {ORDER_STATUSES.map((st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmDialog({
-                                title: `Delete Order #${order.id}?`,
-                                message: `Are you sure you want to delete Order #${order.id} for "${order.customerName}"? This cannot be undone.`,
-                                confirmLabel: 'Yes, Delete Order',
-                                onConfirm: () => {
-                                  setDraftOrders((prev) =>
-                                    prev.filter((o) => o.id !== order.id)
-                                  );
-                                  onUpdateOrders(orders.filter((o) => o.id !== order.id));
-                                  onNotify(`Deleted Order #${order.id}`);
-                                  setConfirmDialog(null);
-                                },
-                              })
-                            }
-                            aria-label="Delete order"
-                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-600">
-                        <div>
-                          <strong className="text-[#0A2259]">Customer:</strong> {order.customerName}
-                          {order.customerEmail && (
-                            <span className="block text-[11px] text-[#0052CC] font-medium truncate">
-                              {order.customerEmail}
+                  {draftOrders.map((order) => {
+                    const savedOrder = orders.find((o) => o.id === order.id);
+                    const rowStatusDirty = Boolean(savedOrder && savedOrder.status !== order.status);
+                    return (
+                      <div
+                        key={order.id}
+                        className="rounded-xl border border-[#D0DFF4] p-4 bg-[#FAFBFD] space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-display font-extrabold text-sm text-[#0A2259]">
+                              Order #{order.id}
                             </span>
+                            <span className="text-xs text-slate-400">{order.createdAt}</span>
+                            {order.deliveryLabel && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold ${
+                                  order.deliveryLabel === 'OFFICE'
+                                    ? 'bg-sky-100 text-[#0052CC]'
+                                    : 'bg-orange-100 text-[#F97316]'
+                                }`}
+                              >
+                                {order.deliveryLabel === 'OFFICE' ? (
+                                  <Briefcase className="w-2.5 h-2.5" />
+                                ) : (
+                                  <Home className="w-2.5 h-2.5" />
+                                )}
+                                {order.deliveryLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={order.status}
+                              onChange={(e) => {
+                                const nextStatus = e.target.value;
+                                setDraftOrders((prev) =>
+                                  prev.map((o) =>
+                                    o.id === order.id ? { ...o, status: nextStatus } : o
+                                  )
+                                );
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#D0DFF4] bg-white text-xs font-bold text-[#0A2259]"
+                            >
+                              {ORDER_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                            {rowStatusDirty && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextOrders = orders.map((o) =>
+                                    o.id === order.id ? { ...o, status: order.status } : o
+                                  );
+                                  onUpdateOrders(nextOrders);
+                                  onNotify(`Order #${order.id} status set to "${order.status}"`);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0052CC] hover:bg-[#0044BB] text-white text-[11px] font-bold cursor-pointer shadow-xs"
+                              >
+                                <Save className="w-3 h-3" />
+                                <span>Save Status</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDialog({
+                                  title: `Delete Order #${order.id}?`,
+                                  message: `Are you sure you want to delete Order #${order.id} for "${order.customerName}"? This cannot be undone.`,
+                                  confirmLabel: 'Yes, Delete Order',
+                                  onConfirm: () => {
+                                    setDraftOrders((prev) =>
+                                      prev.filter((o) => o.id !== order.id)
+                                    );
+                                    onUpdateOrders(orders.filter((o) => o.id !== order.id));
+                                    onNotify(`Deleted Order #${order.id}`);
+                                    setConfirmDialog(null);
+                                  },
+                                })
+                              }
+                              aria-label="Delete order"
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-600">
+                          <div>
+                            <strong className="text-[#0A2259]">Customer:</strong> {order.customerName}
+                            {order.customerEmail && (
+                              <span className="block text-[11px] text-[#0052CC] font-medium truncate">
+                                {order.customerEmail}
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <strong className="text-[#0A2259]">Phone:</strong>{' '}
+                            <span className="tabular-nums font-semibold text-[#0A2259]">
+                              {order.phone}
+                            </span>
+                          </div>
+                          <div>
+                            <strong className="text-[#0A2259]">Payment:</strong>{' '}
+                            {order.paymentMethod.toUpperCase()} (
+                            {order.area === 'dhaka' ? 'Inside Dhaka' : 'Outside Dhaka'})
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-[#E6EEF9] bg-white p-3 text-xs text-slate-600 space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold text-[#0A2259]">
+                            <MapPin className="w-3.5 h-3.5 text-[#0052CC]" />
+                            <span>
+                              {[order.province, order.city, order.zone].filter(Boolean).join(' → ') ||
+                                (order.area === 'dhaka' ? 'Dhaka Metro' : 'Outside Dhaka')}
+                            </span>
+                          </div>
+                          <p>
+                            <strong className="text-[#0A2259]">Address:</strong> {order.address}
+                          </p>
+                          {order.landmark && (
+                            <p>
+                              <strong className="text-[#0A2259]">Landmark:</strong> {order.landmark}
+                            </p>
                           )}
                         </div>
-                        <div>
-                          <strong className="text-[#0A2259]">Phone:</strong> {order.phone}
-                        </div>
-                        <div>
-                          <strong className="text-[#0A2259]">Payment:</strong>{' '}
-                          {order.paymentMethod.toUpperCase()} ({order.area})
-                        </div>
-                      </div>
-                      <p className="text-xs text-slate-600">
-                        <strong className="text-[#0A2259]">Address:</strong> {order.address}
-                      </p>
 
-                      <div className="border-t border-slate-200 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-500">
-                          {order.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}
-                        </span>
-                        <span className="font-extrabold text-[#F97316] text-sm tabular-nums">
-                          Total: ৳{order.total}
-                        </span>
+                        <div className="space-y-1.5 bg-white rounded-lg border border-slate-100 p-2.5 text-xs">
+                          {order.items.map((item) => (
+                            <div
+                              key={`${item.productId}-${item.variant}`}
+                              className="flex items-center justify-between gap-2 text-slate-700"
+                            >
+                              <span className="truncate">
+                                <strong className="text-[#0A2259]">{item.name}</strong> ({item.variant}) ×{' '}
+                                {item.quantity}
+                              </span>
+                              <span className="font-semibold tabular-nums shrink-0">
+                                ৳{item.price * item.quantity}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="border-t border-slate-200 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="text-slate-500 tabular-nums">
+                            Subtotal: ৳{order.subtotal}
+                            {order.discount > 0 ? ` · Discount: -৳${order.discount}` : ''} · Shipping:{' '}
+                            {order.shipping === 0 ? 'Free' : `৳${order.shipping}`}
+                          </span>
+                          <span className="font-extrabold text-[#F97316] text-sm tabular-nums">
+                            Total: ৳{order.total}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -3750,42 +3788,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           )}
 
-          {/* 12. ADMIN PIN LOCK TAB */}
+          {/* 12. FIREBASE ADMIN ACCESS TAB */}
           {activeTab === 'security' && (
             <div className="space-y-4">
               <div className="bg-white rounded-2xl border border-[#D0DFF4] p-5 space-y-3">
                 <h2 className="font-display font-extrabold text-base text-[#0A2259]">
-                  Admin Panel PIN Protection
+                  Firebase Admin Authentication
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Leave blank to keep Admin open immediately, or set a PIN so only you can enter Admin.
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Admin Panel access is controlled directly by <strong>Firebase Authentication (Email &amp; Password)</strong>. You can add, change passwords, or disable admin accounts anytime in your Firebase Console under <strong>Authentication → Users</strong>.
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={newPinValue}
-                    onChange={(e) => setNewPinValue(e.target.value)}
-                    placeholder="e.g. 1234 (or leave empty)"
-                    className="px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs font-bold text-[#0A2259] max-w-xs flex-1"
-                  />
+                {adminEmail && (
+                  <p className="text-xs font-semibold text-[#0052CC]">
+                    Current Admin Session: {adminEmail}
+                  </p>
+                )}
+                {onLockAdmin && (
                   <button
                     type="button"
                     onClick={() => {
-                      onUpdateSiteSettings({
-                        ...siteSettings,
-                        adminPin: newPinValue.trim(),
-                      });
-                      onNotify(
-                        newPinValue.trim()
-                          ? 'Admin PIN protection updated'
-                          : 'Admin PIN lock removed'
-                      );
+                      if (hasAnyUnsaved) {
+                        setExitGuardOpen(true);
+                      } else {
+                        onLockAdmin();
+                      }
                     }}
-                    className="px-4 py-2 rounded-lg bg-[#0A2259] hover:bg-[#0052CC] text-white text-xs font-bold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A2259] hover:bg-[#0052CC] text-white text-xs font-bold cursor-pointer"
                   >
-                    Save PIN Setting
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Lock Admin Session Now</span>
                   </button>
-                </div>
+                )}
               </div>
             </div>
           )}
@@ -3831,7 +3864,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         confirmLabel: 'Yes, Reset Website',
                         onConfirm: () => {
                           onResetAllDefaults();
-                          setNewPinValue('');
                           onNotify('Website restored to default settings');
                           setConfirmDialog(null);
                         },

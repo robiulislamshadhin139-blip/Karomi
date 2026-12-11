@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
+import {
+  checkRateLimit,
+  getClientIp,
+  requireAdminRequest,
+  validateDestroyPublicIds,
+} from './_auth';
 
 interface ApiRequest {
   method?: string;
+  headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
 
@@ -15,6 +22,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const ip = getClientIp(req.headers);
+  if (!checkRateLimit(`destroy:${ip}`, 40, 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many delete requests. Please wait a minute.' });
+  }
+
+  const authCheck = await requireAdminRequest(req.headers);
+  if (authCheck.ok === false) {
+    return res.status(authCheck.status).json({ error: authCheck.error });
   }
 
   const cloudName =
@@ -33,24 +50,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   try {
     const rawBody =
       typeof req.body === 'string' ? JSON.parse(req.body) : (req.body as Record<string, unknown>);
-    const rawIds: string[] = [];
-
-    if (typeof rawBody?.publicId === 'string' && rawBody.publicId.trim()) {
-      rawIds.push(rawBody.publicId.trim());
-    }
-    if (Array.isArray(rawBody?.publicIds)) {
-      for (const item of rawBody.publicIds) {
-        if (typeof item === 'string' && item.trim()) rawIds.push(item.trim());
-      }
-    }
-
-    const uniqueIds = Array.from(
-      new Set(
-        rawIds
-          .map((id) => id.replace(/^\/+|\/+$/g, ''))
-          .filter((id) => /^[a-zA-Z0-9/_-]+$/.test(id))
-      )
-    ).slice(0, 50);
+    const uniqueIds = validateDestroyPublicIds(rawBody);
 
     if (uniqueIds.length === 0) {
       return res.status(200).json({ deleted: [] });

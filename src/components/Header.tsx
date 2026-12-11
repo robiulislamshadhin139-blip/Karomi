@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { BrandInfo, CustomerProfile, PageId, Product, SiteSettings } from '../data/catalog';
 import { KaromiLogo } from './KaromiLogo';
+import { sanitizePhoneHref } from '../utils/urlSecurity';
 
 export type InfoModalTopic =
   | 'about'
@@ -46,10 +47,13 @@ interface HeaderProps {
   onOpenWishlist: () => void;
   onOpenAccount: () => void;
   currentUser?: CustomerProfile | null;
+  adminVerified?: boolean;
   onOpenInfoModal: (topic: InfoModalTopic) => void;
   onSelectProduct: (product: Product) => void;
   allProducts: Product[];
 }
+
+const ADMIN_ALLOWED_EMAILS = ['taslimaakter2904@gmail.com', 'robiulshadhin139@gmail.com'];
 
 export const Header: React.FC<HeaderProps> = ({
   brands,
@@ -68,10 +72,16 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenWishlist,
   onOpenAccount,
   currentUser,
+  adminVerified = false,
   onOpenInfoModal,
   onSelectProduct,
   allProducts,
 }) => {
+  const canSeeAdminOption = Boolean(
+    adminVerified ||
+      (currentUser?.email &&
+        ADMIN_ALLOWED_EMAILS.includes(currentUser.email.toLowerCase().trim()))
+  );
   const visibleBrands = brands.filter((b) => b.visible !== false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -138,7 +148,7 @@ export const Header: React.FC<HeaderProps> = ({
               |
             </span>
             <a
-              href={`tel:${siteSettings.phone.replace(/\s+/g, '')}`}
+              href={sanitizePhoneHref(siteSettings.phone)}
               className="flex items-center gap-1.5 hover:text-orange-300 transition-colors tabular-nums whitespace-nowrap font-medium text-white"
             >
               <Phone className="w-3 h-3 text-sky-300 shrink-0" />
@@ -374,23 +384,20 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right: Admin (left of Account), Account, Wishlist, Cart */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {currentUser &&
-              ['taslimaakter2904@gmail.com', 'robiulshadhin139@gmail.com'].includes(
-                currentUser.email.toLowerCase().trim()
-              ) && (
-                <button
-                  type="button"
-                  onClick={() => handlePagePick(activePage === 'admin' ? 'home' : 'admin')}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
-                    activePage === 'admin'
-                      ? 'bg-[#0A2259] text-white border-[#0A2259] shadow-xs'
-                      : 'text-[#0A2259] hover:text-[#0052CC] hover:bg-[#F2F7FF] border-[#DCE7F7]'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span className="text-xs font-bold whitespace-nowrap">Admin</span>
-                </button>
-              )}
+            {canSeeAdminOption && (
+              <button
+                type="button"
+                onClick={() => handlePagePick(activePage === 'admin' ? 'home' : 'admin')}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                  activePage === 'admin'
+                    ? 'bg-[#0A2259] text-white border-[#0A2259] shadow-xs'
+                    : 'text-[#0A2259] hover:text-[#0052CC] hover:bg-[#F2F7FF] border-[#DCE7F7]'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span className="text-xs font-bold whitespace-nowrap">Admin</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -632,17 +639,19 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => handlePagePick('admin')}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#061844] to-[#0052CC] text-white text-xs font-bold flex items-center justify-between shadow-xs cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-sky-200" />
-                <span>Open Admin Control Panel</span>
-              </span>
-              <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">CMS</span>
-            </button>
+            {canSeeAdminOption && (
+              <button
+                type="button"
+                onClick={() => handlePagePick('admin')}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#061844] to-[#0052CC] text-white text-xs font-bold flex items-center justify-between shadow-xs cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-sky-200" />
+                  <span>Open Admin Control Panel</span>
+                </span>
+                <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">CMS</span>
+              </button>
+            )}
 
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
