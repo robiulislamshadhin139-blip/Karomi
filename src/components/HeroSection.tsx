@@ -66,7 +66,43 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ hero, onExploreBrand }
     );
     const showLeftOverlay =
       activeIndex === 0 && hero.showLeftText !== false && hasLeftTextContent;
-    const isLightText = hero.textTheme === 'light';
+
+    const themeKey = hero.textTheme || 'blue';
+    const textStyles =
+      themeKey === 'light'
+        ? {
+            scrim: 'bg-gradient-to-r from-[#061844]/80 via-[#061844]/35 to-transparent',
+            kicker: 'text-[#FACC15]',
+            headline: 'text-white drop-shadow-[0_2px_10px_rgba(6,24,68,0.45)]',
+            subtitle: 'text-white/90',
+          }
+        : themeKey === 'black'
+        ? {
+            scrim: 'bg-gradient-to-r from-white/90 via-white/55 to-transparent md:bg-none',
+            kicker: 'text-[#374151]',
+            headline: 'text-[#111827]',
+            subtitle: 'text-[#1F2937]',
+          }
+        : themeKey === 'orange'
+        ? {
+            scrim: 'bg-gradient-to-r from-white/90 via-white/55 to-transparent md:bg-none',
+            kicker: 'text-[#0A2259]',
+            headline: 'text-[#EA580C]',
+            subtitle: 'text-[#1E293B]',
+          }
+        : themeKey === 'blue'
+        ? {
+            scrim: 'bg-gradient-to-r from-[#F4F8FF]/90 via-[#F4F8FF]/55 to-transparent md:bg-none',
+            kicker: 'text-[#F97316]',
+            headline: 'text-[#0052CC]',
+            subtitle: 'text-[#0A2259]/90',
+          }
+        : {
+            scrim: 'bg-gradient-to-r from-[#F4F8FF]/90 via-[#F4F8FF]/55 to-transparent md:bg-none',
+            kicker: 'text-[#F97316]',
+            headline: 'text-[#0A2259]',
+            subtitle: 'text-[#0A2259]/85',
+          };
 
     return (
       <section
@@ -121,11 +157,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ hero, onExploreBrand }
               <>
                 <div
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-0 ${
-                    isLightText
-                      ? 'bg-gradient-to-r from-[#061844]/80 via-[#061844]/35 to-transparent'
-                      : 'bg-gradient-to-r from-[#F4F8FF]/90 via-[#F4F8FF]/55 to-transparent md:bg-none'
-                  }`}
+                  className={`pointer-events-none absolute inset-0 ${textStyles.scrim}`}
                 />
 
                 <div className="pointer-events-none absolute inset-0 flex items-center">
@@ -133,9 +165,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ hero, onExploreBrand }
                     <div className="max-w-[60%] sm:max-w-[52%] lg:max-w-[46%]">
                       {hero.kicker?.trim() && (
                         <p
-                          className={`font-display font-bold text-[11px] sm:text-base lg:text-xl leading-tight mb-0.5 sm:mb-1.5 ${
-                            isLightText ? 'text-[#FACC15]' : 'text-[#F97316]'
-                          }`}
+                          className={`font-display font-bold text-[11px] sm:text-base lg:text-xl leading-tight mb-0.5 sm:mb-1.5 ${textStyles.kicker}`}
                         >
                           {hero.kicker}
                         </p>
@@ -143,11 +173,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ hero, onExploreBrand }
 
                       {(hero.headlineLine1?.trim() || hero.headlineLine2?.trim()) && (
                         <h1
-                          className={`font-display font-extrabold text-[20px] sm:text-3xl md:text-4xl lg:text-[48px] xl:text-[52px] leading-[1.08] tracking-tight ${
-                            isLightText
-                              ? 'text-white drop-shadow-[0_2px_10px_rgba(6,24,68,0.4)]'
-                              : 'text-[#0A2259]'
-                          }`}
+                          className={`font-display font-extrabold text-[20px] sm:text-3xl md:text-4xl lg:text-[48px] xl:text-[52px] leading-[1.08] tracking-tight ${textStyles.headline}`}
                           style={{ textWrap: 'balance' }}
                         >
                           {hero.headlineLine1?.trim() && (
@@ -161,9 +187,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ hero, onExploreBrand }
 
                       {hero.subtitle?.trim() && (
                         <p
-                          className={`mt-1 sm:mt-2.5 font-semibold text-[11px] sm:text-sm lg:text-lg leading-snug ${
-                            isLightText ? 'text-white/90' : 'text-[#0A2259]/85'
-                          }`}
+                          className={`mt-1 sm:mt-2.5 font-semibold text-[11px] sm:text-sm lg:text-lg leading-snug ${textStyles.subtitle}`}
                         >
                           {hero.subtitle}
                         </p>

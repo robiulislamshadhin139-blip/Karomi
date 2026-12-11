@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BrandInfo, BrandId, SiteSettings } from '../data/catalog';
 
 interface BrandsStripProps {
@@ -9,172 +9,185 @@ interface BrandsStripProps {
   onExploreAllProducts: () => void;
 }
 
-const EXPLORE_BTN_STYLES: Record<BrandId, string> = {
-  tech: 'bg-gradient-to-r from-[#0052CC] to-[#0070F3]',
-  fashion: 'bg-gradient-to-r from-[#EA580C] to-[#F97316]',
-  beauty: 'bg-gradient-to-r from-[#DB2777] to-[#EC4899]',
-  care: 'bg-gradient-to-r from-[#15803D] to-[#22C55E]',
-  'home-living': 'bg-gradient-to-r from-[#5B21B6] to-[#7C3AED]',
-};
-
 export const BrandsStrip: React.FC<BrandsStripProps> = ({
   brands,
   siteSettings,
   onOpenDivision,
   onExploreAllProducts,
 }) => {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{ active: boolean; startX: number; scrollLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    scrollLeft: 0,
+    moved: false,
+  });
+
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
   const visibleBrands = brands.filter((b) => b.visible !== false);
-  const topThree = visibleBrands.slice(0, 3);
-  const bottomTwo = visibleBrands.slice(3);
+
+  const updateScrollButtons = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft < maxScroll - 4);
+  }, []);
+
+  useEffect(() => {
+    updateScrollButtons();
+    window.addEventListener('resize', updateScrollButtons);
+    return () => window.removeEventListener('resize', updateScrollButtons);
+  }, [updateScrollButtons, visibleBrands.length]);
+
+  const handleScroll = (direction: 'left' | 'right') => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const step = Math.max(260, Math.round(el.clientWidth * 0.68));
+    el.scrollBy({
+      left: direction === 'left' ? -step : step,
+      behavior: 'smooth',
+    });
+  };
+
+  if (visibleBrands.length === 0) return null;
 
   return (
     <section
       id="our-brands"
-      aria-label="Our Business Divisions"
-      className="max-w-[1280px] mx-auto px-3 sm:px-4 pt-4 lg:pt-0 lg:-mt-10 relative z-20 scroll-mt-24 lg:scroll-mt-36"
+      aria-label="Our Brands"
+      className="max-w-[1280px] mx-auto px-2.5 sm:px-4 pt-5 sm:pt-7 pb-2 relative z-20 scroll-mt-20 md:scroll-mt-36"
     >
-      {/* Mobile & Tablet Layout: Full-Bleed Cards (3 top + 2 bottom) */}
-      <div className="lg:hidden">
-        <div className="flex items-center gap-3 mb-3">
-          <div className="h-[1px] flex-1 bg-[#B6CBEB]" />
-          <h2 className="font-display font-extrabold text-[#0A2259] text-base sm:text-lg whitespace-nowrap">
-            {siteSettings.mobileBrandsTitle || 'Our Business Divisions'}
-          </h2>
-          <div className="h-[1px] flex-1 bg-[#B6CBEB]" />
+      {/* Section Header */}
+      <div className="flex items-center justify-between gap-2 sm:gap-4 mb-3 sm:mb-4">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <span
+            className="hidden sm:block w-1.5 h-8 rounded-full bg-gradient-to-b from-[#0A2259] to-[#0052CC] shrink-0"
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <h2 className="font-display font-extrabold text-[#0A2259] text-lg sm:text-2xl leading-tight truncate">
+              {siteSettings.brandsTitle || 'Our Brands'}
+            </h2>
+            <p className="hidden sm:block text-xs sm:text-sm text-slate-600 truncate">
+              {siteSettings.brandsSubtitle || 'Explore Our Specialized Brands'}
+            </p>
+          </div>
         </div>
 
-        {/* Row 1: Tech, Fashion, Beauty */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {topThree.map((brand) => (
-              <button
-                key={brand.id}
-                type="button"
-                onClick={() => onOpenDivision(brand.id)}
-                className="group rounded-2xl overflow-hidden bg-white flex flex-col shadow-sm border border-[#C9D9F0] hover:border-[#89ADE6] transition-colors cursor-pointer"
-              >
-                <div className="relative w-full aspect-[520/588] overflow-hidden">
-                  <img
-                    src={brand.image}
-                    alt={`${brand.name} — ${brand.categoryLabel}`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="w-full px-1.5 pt-2 pb-1.5 bg-white border-t border-[#E6EEF9] flex flex-col items-center text-center gap-1">
-                  <p className="font-display font-extrabold text-[11px] sm:text-xs text-[#0A2259] truncate w-full">
-                    {brand.name}
-                  </p>
-                  {brand.showCardCaption && (
-                    <p className="text-[9px] text-slate-500 truncate w-full">
-                      {brand.categoryLabel}
-                    </p>
-                  )}
-                  <span
-                    className={`w-full inline-flex items-center justify-center gap-1 py-1 rounded-full text-white text-[10px] font-bold shadow-xs whitespace-nowrap ${
-                      EXPLORE_BTN_STYLES[brand.id]
-                    }`}
-                  >
-                    <span>Explore</span>
-                    <ArrowRight className="w-2.5 h-2.5" />
-                  </span>
-                </div>
-              </button>
-          ))}
-        </div>
-
-        {/* Row 2: Care & Home */}
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 mt-2.5">
-          {bottomTwo.map((brand) => (
-              <button
-                key={brand.id}
-                type="button"
-                onClick={() => onOpenDivision(brand.id)}
-                className="group rounded-2xl overflow-hidden bg-white flex flex-col shadow-sm border border-[#C9D9F0] hover:border-[#89ADE6] transition-colors cursor-pointer"
-              >
-                <div className="relative w-full aspect-[520/588] overflow-hidden">
-                  <img
-                    src={brand.image}
-                    alt={`${brand.name} — ${brand.categoryLabel}`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="w-full px-2.5 pt-2 pb-2 bg-white border-t border-[#E6EEF9] flex flex-col items-center text-center gap-1.5">
-                  <p className="font-display font-extrabold text-xs sm:text-sm text-[#0A2259] truncate w-full">
-                    {brand.name}
-                  </p>
-                  {brand.showCardCaption && (
-                    <p className="text-[10px] text-slate-500 truncate w-full">
-                      {brand.categoryLabel}
-                    </p>
-                  )}
-                  <span
-                    className={`w-full inline-flex items-center justify-center gap-1 py-1.5 rounded-full text-white text-[11px] font-bold shadow-xs whitespace-nowrap ${
-                      EXPLORE_BTN_STYLES[brand.id]
-                    }`}
-                  >
-                    <span>Explore</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </span>
-                </div>
-              </button>
-          ))}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleScroll('left')}
+            disabled={!canScrollLeft}
+            aria-label="Scroll brands left"
+            className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:border-[#0052CC] hover:text-[#0052CC] text-[#0A2259] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-200 disabled:hover:text-[#0A2259]"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleScroll('right')}
+            disabled={!canScrollRight}
+            aria-label="Scroll brands right"
+            className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:border-[#0052CC] hover:text-[#0052CC] text-[#0A2259] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default disabled:hover:border-slate-200 disabled:hover:text-[#0A2259]"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onExploreAllProducts}
+            className="hidden sm:inline-flex items-center gap-1 ml-1 text-xs sm:text-sm font-bold text-[#0044BB] hover:text-[#FF6B00] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>Browse All</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
-      {/* Desktop Layout: Floating White "Our Brands" Card with Brand Name Below Each Card */}
-      <div className="hidden lg:block bg-white/95 backdrop-blur-sm rounded-2xl border border-[#D0DFF4] shadow-[0_10px_30px_-8px_rgba(10,34,89,0.1)] p-4">
-        <div className="grid grid-cols-12 gap-3.5 items-stretch">
-          <div className="col-span-2 flex flex-col items-start justify-center gap-3 px-2">
-            <div>
-              <h2 className="font-display font-extrabold text-[#0A2259] text-2xl leading-tight">
-                {siteSettings.brandsTitle || 'Our Brands'}
-              </h2>
-              <p className="text-[13px] text-slate-600 mt-1 leading-snug">
-                {siteSettings.brandsSubtitle || 'Explore Our Specialized Brands'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onExploreAllProducts}
-              title="Browse Featured Products"
-              aria-label="Browse featured products"
-              className="w-10 h-10 rounded-full border border-[#DCE5F2] bg-[#F4F8FF] hover:bg-[#0052CC] text-[#0052CC] hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-            >
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+      {/* Horizontal Scrollable Banner Cards */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={updateScrollButtons}
+        onMouseDown={(e) => {
+          const el = scrollContainerRef.current;
+          if (!el) return;
+          dragStateRef.current = {
+            active: true,
+            startX: e.pageX,
+            scrollLeft: el.scrollLeft,
+            moved: false,
+          };
+        }}
+        onMouseMove={(e) => {
+          const st = dragStateRef.current;
+          const el = scrollContainerRef.current;
+          if (!st.active || !el) return;
+          const delta = e.pageX - st.startX;
+          if (Math.abs(delta) > 6) {
+            st.moved = true;
+            el.scrollLeft = st.scrollLeft - delta;
+          }
+        }}
+        onMouseUp={() => {
+          dragStateRef.current.active = false;
+        }}
+        onMouseLeave={() => {
+          dragStateRef.current.active = false;
+        }}
+        className="flex gap-3 sm:gap-4 overflow-x-auto snap-x no-scrollbar pb-1 select-none"
+      >
+        {visibleBrands.map((brand) => (
+          <button
+            key={brand.id}
+            type="button"
+            onClick={() => {
+              if (dragStateRef.current.moved) {
+                dragStateRef.current.moved = false;
+                return;
+              }
+              onOpenDivision(brand.id);
+            }}
+            className={`relative shrink-0 snap-start w-[82%] sm:w-[46%] lg:w-[calc((100%-40px)/3.12)] h-[118px] sm:h-[138px] lg:h-[152px] rounded-lg overflow-hidden bg-gradient-to-r ${brand.heroGradient} border border-slate-200/80 hover:border-[#0052CC] transition-colors flex items-stretch text-left cursor-pointer`}
+          >
+            {/* Left Content Panel */}
+            <div className="relative z-10 flex-1 px-4 py-3 sm:px-5 sm:py-4 flex flex-col justify-between min-w-0">
+              <div>
+                <h3 className="font-display font-extrabold text-white text-sm sm:text-base lg:text-lg leading-snug truncate">
+                  {brand.name}
+                </h3>
+                <p className="text-[11px] sm:text-xs text-white/85 mt-0.5 line-clamp-2 leading-snug">
+                  {brand.showCardCaption !== false ? brand.categoryLabel : brand.tagline}
+                </p>
+              </div>
 
-          <div className="col-span-10 grid grid-cols-5 gap-3">
-            {visibleBrands.map((brand) => (
-                <button
-                  key={brand.id}
-                  type="button"
-                  onClick={() => onOpenDivision(brand.id)}
-                  className="group rounded-2xl overflow-hidden bg-white flex flex-col w-full transition-colors duration-150 cursor-pointer border border-[#C9D9F0] hover:border-[#89ADE6] shadow-xs hover:shadow-md"
-                >
-                  <div className="w-full aspect-[520/588] overflow-hidden">
-                    <img
-                      src={brand.image}
-                      alt={`${brand.name} — ${brand.categoryLabel}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="w-full px-2 py-2.5 bg-white border-t border-[#E6EEF9] text-center">
-                    <p className="font-display font-extrabold text-[13px] text-[#0A2259] group-hover:text-[#0052CC] transition-colors truncate">
-                      {brand.name}
-                    </p>
-                    {brand.showCardCaption && (
-                      <p className="text-[10.5px] text-slate-500 truncate mt-0.5">
-                        {brand.categoryLabel}
-                      </p>
-                    )}
-                  </div>
-                </button>
-            ))}
-          </div>
-        </div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-white">
+                <span>Shop Now</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </div>
+
+            {/* Right Visual Panel with Soft Edge Blend */}
+            <div className="relative w-[42%] sm:w-[44%] h-full shrink-0 overflow-hidden">
+              {brand.image && (
+                <img
+                  src={brand.image}
+                  alt={`${brand.name} — ${brand.categoryLabel}`}
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  draggable={false}
+                  className="w-full h-full object-cover object-center"
+                />
+              )}
+              <div
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-black/35 via-black/10 to-transparent pointer-events-none"
+              />
+            </div>
+          </button>
+        ))}
       </div>
     </section>
   );

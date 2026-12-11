@@ -2538,23 +2538,42 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </label>
 
                         {draftHero.showLeftText !== false && (
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-bold text-slate-500">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-bold text-slate-500 mr-1">
                               Text Color:
                             </span>
-                            <select
-                              value={draftHero.textTheme || 'dark'}
-                              onChange={(e) =>
-                                setDraftHero({
-                                  ...draftHero,
-                                  textTheme: e.target.value as 'dark' | 'light',
-                                })
-                              }
-                              className="px-2.5 py-1 rounded-lg border border-[#D0DFF4] bg-white text-[11px] font-bold text-[#0A2259]"
-                            >
-                              <option value="dark">Dark Navy (Light Banner)</option>
-                              <option value="light">White Text (Dark Banner)</option>
-                            </select>
+                            {(
+                              [
+                                { id: 'blue', label: 'Blue', swatch: 'bg-[#0052CC]' },
+                                { id: 'black', label: 'Black', swatch: 'bg-[#111827]' },
+                                { id: 'light', label: 'White', swatch: 'bg-white border border-slate-300' },
+                                { id: 'orange', label: 'Orange', swatch: 'bg-[#EA580C]' },
+                              ] as const
+                            ).map((opt) => {
+                              const activeTheme =
+                                draftHero.textTheme === 'dark' ? 'blue' : draftHero.textTheme || 'blue';
+                              const isSelected = activeTheme === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftHero({
+                                      ...draftHero,
+                                      textTheme: opt.id,
+                                    })
+                                  }
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                                    isSelected
+                                      ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0052CC] ring-1 ring-[#0052CC]/30'
+                                      : 'border-[#D0DFF4] bg-white text-[#0A2259] hover:border-[#89ADE6]'
+                                  }`}
+                                >
+                                  <span className={`w-3 h-3 rounded-full shrink-0 ${opt.swatch}`} />
+                                  <span>{opt.label}</span>
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
                       </div>

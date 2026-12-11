@@ -63,7 +63,7 @@ export interface HeroSlide {
   bannerFit?: 'contain' | 'cover';
   bannerWidth?: 'container' | 'full';
   showLeftText?: boolean;
-  textTheme?: 'dark' | 'light';
+  textTheme?: 'dark' | 'light' | 'blue' | 'black' | 'orange';
   showBannerCta?: boolean;
   extraBanners?: ExtraHeroBanner[];
 }
