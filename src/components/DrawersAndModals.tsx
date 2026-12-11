@@ -2202,20 +2202,16 @@ interface NewsletterPopupProps {
   siteSettings: SiteSettings;
   disabled?: boolean;
   previewNonce?: number;
-  onSubscribe: (email: string) => void;
+  onSubscribe?: (email: string) => void;
 }
 
 export const NewsletterPopup: React.FC<NewsletterPopupProps> = ({
   siteSettings,
   disabled = false,
   previewNonce = 0,
-  onSubscribe,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [dismissedThisVisit, setDismissedThisVisit] = useState(false);
-  const [email, setEmail] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState('');
 
   const popupVersion = siteSettings.popupVersion ?? 1;
   const frequency = siteSettings.popupFrequency ?? 'every-visit';
@@ -2227,8 +2223,6 @@ export const NewsletterPopup: React.FC<NewsletterPopupProps> = ({
 
   useEffect(() => {
     if (previewNonce > 0) {
-      setSubmitted(false);
-      setError('');
       setIsOpen(true);
     }
   }, [previewNonce]);
@@ -2276,173 +2270,58 @@ export const NewsletterPopup: React.FC<NewsletterPopupProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = email.trim();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    setError('');
-    setSubmitted(true);
-    onSubscribe(trimmed);
-    if (!disabled) {
-      setDismissedThisVisit(true);
-      if (frequency === 'once') {
-        try {
-          window.localStorage.setItem(dismissKey, 'true');
-        } catch {
-          // Ignore
-        }
-      }
-    }
-    window.setTimeout(() => {
-      setIsOpen(false);
-    }, 2400);
-  };
-
   if (!isOpen) return null;
   if (!disabled && siteSettings.popupEnabled === false) return null;
 
-  const backdropColor = siteSettings.popupBgColor || '#0A2259';
-  const cardColor = siteSettings.popupCardColor || '#70201A';
-  const imageFit = siteSettings.popupImageFit ?? 'contain';
-  const badgeText = siteSettings.popupDiscountBadge ?? '';
-  const headlineText = siteSettings.popupHeadline ?? '';
-  const subtitleText = siteSettings.popupSubtitle ?? '';
-  const ctaText = siteSettings.popupCtaLabel ?? 'SUBSCRIBE';
-  const footerText = siteSettings.popupFooterText ?? '';
-  const bannerImg = siteSettings.popupImage || '';
-  const hasOverlayText = Boolean(badgeText.trim() || headlineText.trim());
+  const bannerImg = (siteSettings.popupImage || '').trim();
+  if (!bannerImg && !disabled) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm overflow-y-auto"
-      style={{ backgroundColor: `${backdropColor}CC` }}
+      onClick={handleDismiss}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Newsletter Subscription"
+      aria-label="Promotional Poster"
     >
-      <div
-        className="rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden animate-fade-slide relative border border-white/20 my-auto"
-        style={{ backgroundColor: cardColor }}
-      >
-        <button
-          type="button"
-          onClick={handleDismiss}
-          aria-label="Close popup"
-          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#0A2259] flex items-center justify-center transition-colors z-30 cursor-pointer shadow-md"
+      {bannerImg ? (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative inline-flex items-center justify-center max-w-[min(88vw,460px)] max-h-[min(80vh,540px)]"
         >
-          <X className="w-4 h-4" />
-        </button>
-
-        {/* Top Image Banner (only rendered when configured) */}
-        {bannerImg ? (
-          <div
-            className={`relative w-full overflow-hidden ${
-              imageFit === 'cover' ? 'h-[220px] sm:h-[260px] bg-slate-900' : 'bg-white'
-            }`}
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Close popup"
+            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-slate-900 flex items-center justify-center z-20 cursor-pointer shadow-lg"
           >
-            <img
-              src={bannerImg}
-              alt="Newsletter Banner"
-              referrerPolicy="no-referrer"
-              className={
-                imageFit === 'cover'
-                  ? 'w-full h-full object-cover object-center'
-                  : 'w-full h-auto max-h-[300px] object-contain mx-auto block'
-              }
-            />
-            {hasOverlayText && (
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex items-end p-4 sm:p-5 pointer-events-none">
-                <div>
-                  {badgeText.trim() && (
-                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FACC15] text-[#0A2259] text-[10px] font-extrabold tracking-wider uppercase mb-1">
-                      {badgeText}
-                    </span>
-                  )}
-                  {headlineText.trim() && (
-                    <h2 className="font-display font-black text-xl sm:text-2xl text-white tracking-wide uppercase drop-shadow-md leading-tight">
-                      {headlineText}
-                    </h2>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          hasOverlayText && (
-            <div className="px-5 pt-6 pb-2 pr-12">
-              {badgeText.trim() && (
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FACC15] text-[#0A2259] text-[10px] font-extrabold tracking-wider uppercase mb-1.5">
-                  {badgeText}
-                </span>
-              )}
-              {headlineText.trim() && (
-                <h2 className="font-display font-black text-xl sm:text-2xl text-white tracking-wide uppercase leading-tight">
-                  {headlineText}
-                </h2>
-              )}
-            </div>
-          )
-        )}
-
-        {/* Bottom Form Container */}
-        <div className="p-5 sm:p-6 space-y-3.5" style={{ backgroundColor: cardColor }}>
-          {subtitleText.trim() && (
-            <p className="text-xs sm:text-sm font-bold text-white text-center leading-snug">
-              {subtitleText}
-            </p>
-          )}
-
-          {submitted ? (
-            <div className="bg-emerald-950/80 border border-emerald-400/50 rounded-xl p-4 text-center space-y-1.5">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-              <p className="font-display font-extrabold text-sm text-white">
-                You're Subscribed Successfully!
-              </p>
-              <p className="text-xs text-emerald-200">
-                Check your inbox for your welcome voucher code.
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <div className="sm:col-span-8">
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (error) setError('');
-                    }}
-                    placeholder="ENTER YOUR EMAIL ID"
-                    className="w-full px-3.5 py-2.5 sm:py-3 rounded-xl bg-white text-xs sm:text-sm font-semibold text-[#0A2259] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FACC15]"
-                  />
-                </div>
-                <div className="sm:col-span-4">
-                  <button
-                    type="submit"
-                    className="w-full h-full py-2.5 sm:py-3 px-4 rounded-xl bg-[#FACC15] hover:bg-[#FDE047] text-[#0A2259] text-xs sm:text-sm font-extrabold transition-all shadow-md cursor-pointer whitespace-nowrap"
-                  >
-                    {ctaText || 'SUBSCRIBE'}
-                  </button>
-                </div>
-              </div>
-
-              {error && (
-                <p className="text-[11px] font-semibold text-amber-300 text-center">{error}</p>
-              )}
-            </form>
-          )}
-
-          {footerText.trim() && (
-            <p className="text-[10px] sm:text-[11px] font-bold text-white/80 text-center uppercase tracking-wider">
-              {footerText}
-            </p>
-          )}
+            <X className="w-4 h-4" />
+          </button>
+          <img
+            src={bannerImg}
+            alt="Promotional Poster"
+            referrerPolicy="no-referrer"
+            className="block w-auto h-auto max-w-[min(88vw,460px)] max-h-[min(80vh,540px)] object-contain shadow-2xl"
+          />
         </div>
-      </div>
+      ) : (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative bg-white rounded-xl px-6 py-5 max-w-sm text-center shadow-2xl"
+        >
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Close popup"
+            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          <p className="text-xs font-bold text-[#0A2259]">
+            No poster image uploaded yet. Upload a poster image in Admin Panel to preview.
+          </p>
+        </div>
+      )}
     </div>
   );
 };

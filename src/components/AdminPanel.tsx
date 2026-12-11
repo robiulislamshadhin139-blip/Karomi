@@ -317,18 +317,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const dirtyPopup = useMemo(
     () =>
       (draftSiteSettings.popupEnabled ?? true) !== (siteSettings.popupEnabled ?? true) ||
-      (draftSiteSettings.popupHeadline ?? '') !== (siteSettings.popupHeadline ?? '') ||
-      (draftSiteSettings.popupDiscountBadge ?? '') !== (siteSettings.popupDiscountBadge ?? '') ||
-      (draftSiteSettings.popupSubtitle ?? '') !== (siteSettings.popupSubtitle ?? '') ||
-      (draftSiteSettings.popupCtaLabel ?? '') !== (siteSettings.popupCtaLabel ?? '') ||
-      (draftSiteSettings.popupFooterText ?? '') !== (siteSettings.popupFooterText ?? '') ||
       (draftSiteSettings.popupImage ?? '') !== (siteSettings.popupImage ?? '') ||
-      (draftSiteSettings.popupImageFit ?? 'contain') !== (siteSettings.popupImageFit ?? 'contain') ||
       (draftSiteSettings.popupDelaySeconds ?? 2) !== (siteSettings.popupDelaySeconds ?? 2) ||
       (draftSiteSettings.popupFrequency ?? 'every-visit') !==
         (siteSettings.popupFrequency ?? 'every-visit') ||
-      (draftSiteSettings.popupCardColor ?? '#70201A') !==
-        (siteSettings.popupCardColor ?? '#70201A') ||
       (draftSiteSettings.popupVersion ?? 1) !== (siteSettings.popupVersion ?? 1),
     [draftSiteSettings, siteSettings]
   );
@@ -659,14 +651,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   ];
 
   const renderPopupControlCard = () => (
-    <div className="bg-white rounded-2xl border border-[#D0DFF4] p-5 space-y-3">
+    <div className="bg-white rounded-2xl border border-[#D0DFF4] p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div>
           <h2 className="font-display font-extrabold text-base text-[#0A2259]">
-            Website Newsletter Popup Control
+            Website Poster Popup Control
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Customize headline, banner image, color theme, delay, and preview live.
+            Shows only your uploaded poster image (max 460×540px, no border or form box).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -727,35 +719,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               saveSiteSettingsGroup(
                 {
                   popupEnabled: draftSiteSettings.popupEnabled,
-                  popupHeadline: draftSiteSettings.popupHeadline,
-                  popupDiscountBadge: draftSiteSettings.popupDiscountBadge,
-                  popupSubtitle: draftSiteSettings.popupSubtitle,
-                  popupCtaLabel: draftSiteSettings.popupCtaLabel,
-                  popupFooterText: draftSiteSettings.popupFooterText,
                   popupImage: draftSiteSettings.popupImage,
-                  popupImageFit: draftSiteSettings.popupImageFit,
                   popupDelaySeconds: draftSiteSettings.popupDelaySeconds,
                   popupFrequency: draftSiteSettings.popupFrequency,
-                  popupCardColor: draftSiteSettings.popupCardColor,
                   popupVersion: draftSiteSettings.popupVersion,
                 },
-                'Newsletter popup settings'
+                'Poster popup settings'
               )
             }
             onDiscard={() =>
               setDraftSiteSettings((curr) => ({
                 ...curr,
                 popupEnabled: siteSettings.popupEnabled,
-                popupHeadline: siteSettings.popupHeadline,
-                popupDiscountBadge: siteSettings.popupDiscountBadge,
-                popupSubtitle: siteSettings.popupSubtitle,
-                popupCtaLabel: siteSettings.popupCtaLabel,
-                popupFooterText: siteSettings.popupFooterText,
                 popupImage: siteSettings.popupImage,
-                popupImageFit: siteSettings.popupImageFit,
                 popupDelaySeconds: siteSettings.popupDelaySeconds,
                 popupFrequency: siteSettings.popupFrequency,
-                popupCardColor: siteSettings.popupCardColor,
                 popupVersion: siteSettings.popupVersion,
               }))
             }
@@ -763,109 +741,79 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </div>
 
+      {/* Poster Image Upload */}
+      <div>
+        <label className="block text-[11px] font-bold text-[#0A2259] mb-2">
+          Popup Poster Image (Only this poster will appear in the popup)
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          {draftSiteSettings.popupImage ? (
+            <img
+              src={draftSiteSettings.popupImage}
+              alt="Popup Poster Preview"
+              referrerPolicy="no-referrer"
+              className="w-28 h-28 object-contain bg-slate-50 rounded-xl border border-[#D0DFF4] shrink-0"
+            />
+          ) : (
+            <div className="w-28 h-28 bg-slate-50 rounded-xl border border-dashed border-[#D0DFF4] flex items-center justify-center text-slate-400 shrink-0">
+              <ImageIcon className="w-6 h-6" />
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="px-4 py-2 rounded-lg bg-[#F0F5FF] hover:bg-[#E2ECFA] border border-[#D0DFF4] text-[11px] font-bold text-[#0052CC] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+              {uploadingKey === 'popup-img' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {uploadingKey === 'popup-img'
+                  ? 'Uploading...'
+                  : 'Upload Poster Image from Computer / Phone'}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploadingKey !== null}
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  await handleImageFileUpload(
+                    'popup-img',
+                    file,
+                    800,
+                    'karomi-store/popup',
+                    'Popup poster',
+                    (url) =>
+                      setDraftSiteSettings((curr) => ({
+                        ...curr,
+                        popupImage: url,
+                      }))
+                  );
+                }}
+              />
+            </label>
+            {draftSiteSettings.popupImage && (
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftSiteSettings({
+                    ...draftSiteSettings,
+                    popupImage: '',
+                  })
+                }
+                className="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-bold text-rose-700 cursor-pointer"
+              >
+                Remove Poster
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-        <div>
-          <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
-            Popup Headline (optional — clear if banner has text)
-          </label>
-          <input
-            type="text"
-            value={draftSiteSettings.popupHeadline ?? ''}
-            placeholder="Enter popup headline (optional)"
-            onChange={(e) =>
-              setDraftSiteSettings({
-                ...draftSiteSettings,
-                popupHeadline: e.target.value,
-              })
-            }
-            className="w-full px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs text-[#0A2259]"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
-            Discount Badge Text (optional)
-          </label>
-          <input
-            type="text"
-            value={draftSiteSettings.popupDiscountBadge ?? ''}
-            placeholder="Leave empty to hide badge"
-            onChange={(e) =>
-              setDraftSiteSettings({
-                ...draftSiteSettings,
-                popupDiscountBadge: e.target.value,
-              })
-            }
-            className="w-full px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs text-[#0A2259]"
-          />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
-            Popup Subtitle / Description
-          </label>
-          <input
-            type="text"
-            value={draftSiteSettings.popupSubtitle ?? ''}
-            placeholder="Enter popup description (optional)"
-            onChange={(e) =>
-              setDraftSiteSettings({
-                ...draftSiteSettings,
-                popupSubtitle: e.target.value,
-              })
-            }
-            className="w-full px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs text-[#0A2259]"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
-            Button Label
-          </label>
-          <input
-            type="text"
-            value={draftSiteSettings.popupCtaLabel ?? 'SUBSCRIBE'}
-            onChange={(e) =>
-              setDraftSiteSettings({
-                ...draftSiteSettings,
-                popupCtaLabel: e.target.value,
-              })
-            }
-            className="w-full px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs text-[#0A2259]"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
-            Footer Terms Note
-          </label>
-          <input
-            type="text"
-            value={draftSiteSettings.popupFooterText ?? ''}
-            placeholder="Optional terms or privacy note"
-            onChange={(e) =>
-              setDraftSiteSettings({
-                ...draftSiteSettings,
-                popupFooterText: e.target.value,
-              })
-            }
-            className="w-full px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs text-[#0A2259]"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
-            Banner Image Fit
-          </label>
-          <select
-            value={draftSiteSettings.popupImageFit ?? 'contain'}
-            onChange={(e) =>
-              setDraftSiteSettings({
-                ...draftSiteSettings,
-                popupImageFit: e.target.value as 'contain' | 'cover',
-              })
-            }
-            className="w-full px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs font-semibold text-[#0A2259] bg-white"
-          >
-            <option value="contain">Full Graphic (No Crop)</option>
-            <option value="cover">Cover / Fill Frame</option>
-          </select>
-        </div>
         <div>
           <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
             Auto-Open Delay (Seconds)
@@ -884,7 +832,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             className="w-full px-3 py-2 rounded-lg border border-[#D0DFF4] text-xs text-[#0A2259]"
           />
         </div>
-        <div className="sm:col-span-2">
+        <div>
           <label className="block text-[11px] font-bold text-[#0A2259] mb-1">
             Popup Show Frequency
           </label>
@@ -901,99 +849,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <option value="every-visit">Every Time Website Opens (Show on Every Visit)</option>
             <option value="once">Once Per Visitor (Remember After Closing)</option>
           </select>
-        </div>
-      </div>
-
-      {/* Card Background Color Swatches */}
-      <div className="pt-1">
-        <label className="block text-[11px] font-bold text-[#0A2259] mb-1.5">
-          Popup Card Background Color
-        </label>
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { label: 'Deep Maroon', color: '#70201A' },
-            { label: 'Karomi Navy', color: '#0A2259' },
-            { label: 'Royal Blue', color: '#0052CC' },
-            { label: 'Dark Charcoal', color: '#111827' },
-          ].map((preset) => (
-            <button
-              key={preset.color}
-              type="button"
-              onClick={() =>
-                setDraftSiteSettings({
-                  ...draftSiteSettings,
-                  popupCardColor: preset.color,
-                })
-              }
-              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                (draftSiteSettings.popupCardColor || '#70201A') === preset.color
-                  ? 'border-[#0052CC] bg-[#EBF2FF] text-[#0A2259]'
-                  : 'border-[#D0DFF4] bg-white text-slate-600'
-              }`}
-            >
-              <span
-                className="w-3.5 h-3.5 rounded-full border border-black/15"
-                style={{ backgroundColor: preset.color }}
-              />
-              <span>{preset.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Popup Image Banner Upload */}
-      <div className="pt-2">
-        <label className="block text-[11px] font-bold text-[#0A2259] mb-1.5">
-          Popup Top Banner Image
-        </label>
-        <div className="flex flex-wrap sm:flex-nowrap gap-2.5 items-center">
-          {draftSiteSettings.popupImage ? (
-            <img
-              src={draftSiteSettings.popupImage}
-              alt="Popup Banner Preview"
-              referrerPolicy="no-referrer"
-              className="w-20 h-14 object-contain bg-slate-50 rounded-xl border border-[#D0DFF4] shrink-0"
-            />
-          ) : (
-            <div className="w-20 h-14 bg-slate-50 rounded-xl border border-dashed border-[#D0DFF4] flex items-center justify-center text-slate-400 shrink-0">
-              <ImageIcon className="w-5 h-5" />
-            </div>
-          )}
-          <label className="px-4 py-2 rounded-lg bg-[#F0F5FF] hover:bg-[#E2ECFA] border border-[#D0DFF4] text-[11px] font-bold text-[#0052CC] inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-            {uploadingKey === 'popup-img' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Upload className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {uploadingKey === 'popup-img'
-                ? 'Uploading...'
-                : 'Upload Banner Image from Computer / Phone'}
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              disabled={uploadingKey !== null}
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (!file) return;
-                await handleImageFileUpload(
-                  'popup-img',
-                  file,
-                  800,
-                  'karomi-store/popup',
-                  'Popup banner',
-                  (url) =>
-                    setDraftSiteSettings((curr) => ({
-                      ...curr,
-                      popupImage: url,
-                    }))
-                );
-              }}
-            />
-          </label>
         </div>
       </div>
     </div>
